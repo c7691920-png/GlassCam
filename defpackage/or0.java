@@ -1,0 +1,74 @@
+package defpackage;
+
+import android.os.Parcel;
+import android.os.Parcelable;
+
+/* JADX INFO: loaded from: classes.dex */
+public final class or0 extends v71 implements Parcelable, b61, gm0, m71 {
+    public z51 e;
+
+    @Override // defpackage.u71
+    public final w71 a() {
+        return this.e;
+    }
+
+    @Override // defpackage.u71
+    public final void b(w71 w71Var) {
+        g60.t(w71Var, "null cannot be cast to non-null type androidx.compose.runtime.SnapshotMutableIntStateImpl.IntStateStateRecord");
+        this.e = (z51) w71Var;
+    }
+
+    @Override // defpackage.u71
+    public final w71 c(w71 w71Var, w71 w71Var2, w71 w71Var3) {
+        if (((z51) w71Var2).c == ((z51) w71Var3).c) {
+            return w71Var2;
+        }
+        return null;
+    }
+
+    @Override // defpackage.b61
+    public final d61 d() {
+        return d2.M;
+    }
+
+    @Override // android.os.Parcelable
+    public final int describeContents() {
+        return 0;
+    }
+
+    public final int g() {
+        return ((z51) x51.t(this.e, this)).c;
+    }
+
+    @Override // defpackage.m71
+    public Object getValue() {
+        return Integer.valueOf(g());
+    }
+
+    public final void h(int i) {
+        r51 r51VarK;
+        z51 z51Var = (z51) x51.i(this.e);
+        if (z51Var.c != i) {
+            z51 z51Var2 = this.e;
+            synchronized (x51.b) {
+                r51VarK = x51.k();
+                ((z51) x51.o(z51Var2, this, r51VarK, z51Var)).c = i;
+            }
+            x51.n(r51VarK, this);
+        }
+    }
+
+    @Override // defpackage.gm0
+    public void setValue(Object obj) {
+        h(((Number) obj).intValue());
+    }
+
+    public final String toString() {
+        return "MutableIntState(value=" + ((z51) x51.i(this.e)).c + ")@" + hashCode();
+    }
+
+    @Override // android.os.Parcelable
+    public final void writeToParcel(Parcel parcel, int i) {
+        parcel.writeInt(g());
+    }
+}
