@@ -291,26 +291,26 @@ fun CameraScreen(activity: ComponentActivity) {
             }
         }
         AnimatedVisibility(more, enter = Motion.panelIn, exit = Motion.panelOut) {
-        @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.fillMaxWidth().padding(10.dp).glass(RoundedCornerShape(28.dp)).padding(12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            Pill("⚙", enabled = idle) { settings = true }
-            Pill("LIVE", live, idle && !video && mode == 0) { live = !live }
+        MenuGrid {
+            MenuTile("⚙", enabled = idle) { settings = true }
+            MenuTile("LIVE", live, idle && !video && mode == 0) { live = !live }
             val flashName = when (flash) { ImageCapture.FLASH_MODE_ON -> "ON"; ImageCapture.FLASH_MODE_AUTO -> "AUTO"; else -> "OFF" }
-            Pill("Flash $flashName", flash != ImageCapture.FLASH_MODE_OFF, idle) {
+            MenuTile("Flash $flashName", flash != ImageCapture.FLASH_MODE_OFF, idle) {
                 flash = when (flash) { ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_ON; ImageCapture.FLASH_MODE_ON -> ImageCapture.FLASH_MODE_AUTO; else -> ImageCapture.FLASH_MODE_OFF }
             }
-            Pill(if (timer == 0) "Timer" else "${timer}s", timer > 0, idle) { timer = when (timer) { 0 -> 3; 3 -> 10; else -> 0 } }
-            Pill(if (wide) "16:9" else "4:3", wide, idle && !video && mode != -3) { wide = !wide }
-            Pill(listOf("Grid", "3×3", "Golden")[grid], grid > 0) { grid = (grid + 1) % 3 }
-            Pill("Bidik", cross) { cross = !cross }
-            Pill("Histogram", histogram, idle && !video && mode == 0 && !live) { histogram = !histogram }
-            Pill("Scan QR", qr, idle && !video && mode == 0 && !live) { qr = !qr }
-            Pill("Filter ${filters[filter]}", filter > 0, idle && !video) { filter = (filter + 1) % filters.size }
-            Pill("Impor LUT", enabled = idle && !video) { pickLut.launch("*/*") }
-            Pill("Watermark", mark, idle) { mark = !mark }
-            Pill("WB ${whiteBalances[wb].first}", wb > 0, mode <= 0) { wb = (wb + 1) % whiteBalances.size }
-            Pill("AE/AF Lock", locked, mode <= 0) { toggleLock() }
-            Pill("Burst ×5", burst, idle && !video && mode == 0) { burst = !burst }
-            Pill("Mirror", mirror, idle && front) { mirror = !mirror }
+            MenuTile(if (timer == 0) "Timer" else "${timer}s", timer > 0, idle) { timer = when (timer) { 0 -> 3; 3 -> 10; else -> 0 } }
+            MenuTile(if (wide) "16:9" else "4:3", wide, idle && !video && mode != -3) { wide = !wide }
+            MenuTile(listOf("Grid", "3×3", "Golden")[grid], grid > 0) { grid = (grid + 1) % 3 }
+            MenuTile("Bidik", cross) { cross = !cross }
+            MenuTile("Histogram", histogram, idle && !video && mode == 0 && !live) { histogram = !histogram }
+            MenuTile("Scan QR", qr, idle && !video && mode == 0 && !live) { qr = !qr }
+            MenuTile("Filter ${filters[filter]}", filter > 0, idle && !video) { filter = (filter + 1) % filters.size }
+            MenuTile("Impor LUT", enabled = idle && !video) { pickLut.launch("*/*") }
+            MenuTile("Watermark", mark, idle) { mark = !mark }
+            MenuTile("WB ${whiteBalances[wb].first}", wb > 0, mode <= 0) { wb = (wb + 1) % whiteBalances.size }
+            MenuTile("AE/AF Lock", locked, mode <= 0) { toggleLock() }
+            MenuTile("Burst ×5", burst, idle && !video && mode == 0) { burst = !burst }
+            MenuTile("Mirror", mirror, idle && front) { mirror = !mirror }
         }
         }
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp))) {

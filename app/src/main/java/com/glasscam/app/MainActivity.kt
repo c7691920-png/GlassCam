@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 
 class MainActivity : ComponentActivity() {
     private var allowed by mutableStateOf(false)
+    private var version by mutableIntStateOf(0)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { check() }
     private val needed = buildList {
         add(Manifest.permission.CAMERA)
@@ -20,17 +21,17 @@ class MainActivity : ComponentActivity() {
 
     private fun check() {
         allowed = needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        version++
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         check()
-        if (!allowed) ask.launch(needed)
         glassIndex = getSharedPreferences("glasscam", 0).getInt("glass", 0).coerceIn(0, glassStyles.lastIndex)
         MarkOptions.load(this)
         setContent {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides PressScale) {
-                if (allowed) CameraScreen(this) else PermissionScreen { ask.launch(needed) }
+                if (allowed) CameraScreen(this) else PermissionList(this, version) { ask.launch(arrayOf(it)) }
             }
         }
     }

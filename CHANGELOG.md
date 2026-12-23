@@ -1,5 +1,9 @@
 # Perubahan
 
+## 7.7
+- Menu bulat berlabel
+- Layar izin dengan centang
+
 ## 7.6
 - Watermark Liquid Glass
 - Ukuran, tanggal, nama HP, dan posisi atas/bawah
