@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -106,14 +105,7 @@ fun Thumbnail(activity: ComponentActivity, uri: Uri?, enabled: Boolean, onClick:
             }
         }.getOrNull()
     }
-    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-    LaunchedEffect(image) {
-        if (image != null && animationsOn) {
-            pop.snapTo(.5f)
-            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .4f, stiffness = 300f))
-        }
-    }
-    Box(Modifier.size(48.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(Color.White.copy(alpha = .14f)).clickable(enabled = enabled, onClick = onClick)) {
+    Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f)).clickable(enabled = enabled, onClick = onClick)) {
         image?.let { Image(it, "Galeri", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }

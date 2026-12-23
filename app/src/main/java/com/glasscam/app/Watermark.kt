@@ -5,6 +5,9 @@ import android.graphics.*
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import android.provider.Settings
 import androidx.compose.ui.graphics.toArgb
 import androidx.camera.effects.OverlayEffect
@@ -97,4 +100,40 @@ class LiveWatermark(private val phone: String) {
         effects.values.forEach { it.close() }
         thread.quitSafely()
     }
+}
+
+/** Watermark di layar untuk foto: digambar di atas preview, gambar kamera tidak diproses ulang. */
+@androidx.compose.runtime.Composable
+fun PreviewWatermark(wide: Boolean, text: String, style: Int, position: Int) {
+    val phone = phoneName(androidx.compose.ui.platform.LocalContext.current)
+    androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+        val ratio = if (wide) 9f / 16f else 3f / 4f
+        val w = minOf(size.width, size.height * ratio)
+        val h = w / ratio
+        drawIntoCanvas {
+            it.nativeCanvas.save()
+            it.nativeCanvas.translate((size.width - w) / 2, (size.height - h) / 2)
+            drawWatermark(it.nativeCanvas, w, h, text, phone, style, position)
+            it.nativeCanvas.restore()
+        }
+    }
+}
+
+/** Ukuran asli file yang tersimpan, supaya resolusinya bisa dicek. */
+fun sizeText(context: Context, uri: android.net.Uri?, video: Boolean): String {
+    if (uri == null) return ""
+    return runCatching {
+        if (video) {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(context, uri)
+                "${r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)}×" +
+                    "${r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)}"
+            } finally { r.release() }
+        } else {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }
+            "${o.outWidth}×${o.outHeight} (%.1f MP)".format(o.outWidth * o.outHeight / 1_000_000f)
+        }
+    }.getOrDefault("")
 }

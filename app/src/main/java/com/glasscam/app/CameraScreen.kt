@@ -3,10 +3,6 @@ package com.glasscam.app
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
-import android.media.MediaActionSound
-import android.os.Environment
-import android.os.StatFs
-import android.view.MotionEvent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -36,8 +32,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,27 +107,6 @@ fun CameraScreen(activity: ComponentActivity) {
 
     var liveName by remember { mutableStateOf<String?>(null) }
     fun toast(s: String) = Toast.makeText(activity, s, Toast.LENGTH_SHORT).show()
-    var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
-    var volumeKey by remember { mutableStateOf(prefs.getBoolean("volume", true)) }
-    var keepOn by remember { mutableStateOf(prefs.getBoolean("awake", true)) }
-    var checkOnStart by remember { mutableStateOf(prefs.getBoolean("check", true)) }
-    var shot by remember { mutableIntStateOf(0) }
-    var fly by remember { mutableStateOf<Uri?>(null) }
-    var thumbAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    var liveActive by remember { mutableStateOf(false) }
-    var paused by remember { mutableStateOf(false) }
-    var lapseCount by remember { mutableIntStateOf(0) }
-    var countJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var focusAt by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-    var focusTap by remember { mutableIntStateOf(0) }
-    val sounds = remember { MediaActionSound() }
-    DisposableEffect(Unit) { onDispose { sounds.release() } }
-    fun play(which: Int) { if (sound) sounds.play(which) }
-    fun spaceLeft(): Boolean {
-        val free = runCatching { StatFs(Environment.getExternalStorageDirectory().path).availableBytes }.getOrDefault(Long.MAX_VALUE)
-        if (free < 200L * 1024 * 1024) { toast("Memori hampir penuh, kosongkan dulu"); return false }
-        return true
-    }
     fun values(mime: String, folder: String) = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, liveName ?: "GlassCam_${System.currentTimeMillis()}")
         put(MediaStore.MediaColumns.MIME_TYPE, mime)
@@ -179,12 +152,11 @@ fun CameraScreen(activity: ComponentActivity) {
     val liveMark = remember { LiveWatermark(phoneName(activity)) }
     DisposableEffect(Unit) { onDispose { controller.clearEffects(); liveMark.close() } }
     SideEffect { liveMark.text = markText; liveMark.style = markStyle; liveMark.position = markPos }
-    LaunchedEffect(mark, video, mode, live, front) {
+    LaunchedEffect(mark, video, mode, front) {
         controller.clearEffects()
-        // Mode Seimbang, XPAN, Potret AI, dan mode ekstensi diberi watermark tanpa preview langsung
-        if (mark && mode in listOf(0, -1, -2, -4)) {
-            var targets = androidx.camera.core.CameraEffect.PREVIEW
-            if (video || (live && mode == 0)) targets = targets or androidx.camera.core.CameraEffect.VIDEO_CAPTURE
+        // Efek hanya dipakai saat video; foto diberi watermark pada resolusi penuh setelah disimpan
+        if (mark && video && mode in listOf(0, -2)) {
+            val targets = androidx.camera.core.CameraEffect.PREVIEW or androidx.camera.core.CameraEffect.VIDEO_CAPTURE
             runCatching { controller.setEffects(setOf(liveMark.effect(targets))) }
                 .onFailure { toast("Watermark langsung tidak didukung HP ini") }
         }
@@ -197,9 +169,10 @@ fun CameraScreen(activity: ComponentActivity) {
         controller.imageCaptureResolutionSelector = ResolutionSelector.Builder()
             .setAspectRatioStrategy(s.aspectRatioStrategy)
             .setResolutionStrategy(androidx.camera.core.resolutionselector.ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
             .build()
     }
-    LaunchedEffect(recording) { seconds = 0; while (recording != null) { delay(1000); if (!paused) seconds++ } }
+    LaunchedEffect(recording) { seconds = 0; while (recording != null) { delay(1000); seconds++ } }
 
     LaunchedEffect(filter, mark, markText, markPos, grid, cross, mirror, timer) {
         prefs.edit().putString("text", markText).putInt("pos", markPos).apply()
@@ -213,13 +186,10 @@ fun CameraScreen(activity: ComponentActivity) {
     fun photo(left: Int = 1) {
         controller.imageCaptureFlashMode = flash
         busy = true
-        shot++
-        if (!liveActive) play(MediaActionSound.SHUTTER_CLICK) // jangan sampai terekam di klip Live
-        if (mode == -4) lapseCount++
         if (mode == -3) {
             takeXpan(activity, controller, front && mirror, values("image/jpeg", "Pictures")) {
                 if (it == null) busy = false
-                if (it != null) finish(it) { busy = false; last = it; if (animationsOn) fly = it; toast("XPAN tersimpan") } else toast("XPAN gagal")
+                if (it != null) finish(it) { busy = false; last = it; toast("XPAN tersimpan") } else toast("XPAN gagal")
             }
             return
         }
@@ -229,7 +199,7 @@ fun CameraScreen(activity: ComponentActivity) {
         controller.takePicture(out, main, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(r: ImageCapture.OutputFileResults) {
                 last = r.savedUri
-                val next = { finish(r.savedUri) { if (left > 1) photo(left - 1) else { busy = false; if (animationsOn) fly = r.savedUri; toast(if (liveActive) "Foto Live tersimpan" else "Foto tersimpan") } } }
+                val next = { finish(r.savedUri) { if (left > 1) photo(left - 1) else { busy = false; toast("Foto tersimpan ${sizeText(activity, r.savedUri, false)}") } } }
                 val saved = r.savedUri
                 if (mode == -5 && saved != null) applyPortrait(activity, saved) {
                     if (!it) toast("Orang tidak terdeteksi, foto asli disimpan")
@@ -261,9 +231,6 @@ fun CameraScreen(activity: ComponentActivity) {
     fun record() {
         recording?.let { it.stop(); return }
         val balanced = mode == -6
-        val isLive = liveName != null
-        if (!spaceLeft()) return
-        if (!isLive) play(MediaActionSound.START_VIDEO_RECORDING)
         val out = MediaStoreOutputOptions.Builder(activity.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
             .setContentValues(values("video/mp4", "Movies")).build()
         controller.enableTorch(flash == ImageCapture.FLASH_MODE_ON)
@@ -271,14 +238,11 @@ fun CameraScreen(activity: ComponentActivity) {
             if (e is VideoRecordEvent.Start && balanced) tracker.begin()
             if (e is VideoRecordEvent.Finalize) {
                 recording = null
-                paused = false
-                liveActive = false
                 controller.enableTorch(false)
-                if (!isLive) play(MediaActionSound.STOP_VIDEO_RECORDING)
                 if (e.hasError()) toast("Video gagal (${e.error})") else {
                     val raw = e.outputResults.outputUri
-                    if (!isLive) last = raw
-                    if (isLive) Unit else if (!balanced) toast("Video tersimpan") else {
+                    last = raw
+                    if (!balanced) toast("Video tersimpan ${sizeText(activity, raw, true)}") else {
                         busy = true
                         toast("Meluruskan video, jangan tutup aplikasi")
                         levelVideo(activity, raw, tracker.end()) {
@@ -298,37 +262,20 @@ fun CameraScreen(activity: ComponentActivity) {
     fun livePhoto() {
         liveName = "GlassCam_LIVE_${System.currentTimeMillis()}"
         record()
-        if (recording == null) { liveName = null; return }
-        liveActive = true
         scope.launch { delay(1500); liveName = "GlassCam_LIVE_" + liveName!!.substringAfterLast('_'); photo(); liveName = null; delay(1500); recording?.stop() }
     }
     fun shutter() {
-        if (mode == -4) {
-            if (!lapsing) { if (!spaceLeft()) return; lapseCount = 0 }
-            lapsing = !lapsing; return
-        }
-        if (count > 0) { countJob?.cancel(); count = 0; toast("Timer dibatalkan"); return }
-        if (busy) return
+        if (mode == -4) { lapsing = !lapsing; return }
+        if (count > 0 || busy) return
         if (haptic) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (recording != null) { if (video) record(); return }
-        if (!video && !spaceLeft()) return
-        countJob = scope.launch {
+        scope.launch {
             count = timer
-            while (count > 0) { play(MediaActionSound.FOCUS_COMPLETE); delay(1000); count-- }
+            while (count > 0) { delay(1000); count-- }
             if (video) record() else if (live && mode == 0) livePhoto() else photo(if (burst && mode == 0) 5 else 1)
         }
     }
     val idle = recording == null && count == 0 && !busy && !lapsing
-    var ready by remember { mutableStateOf(checkOnStart) }
-    SideEffect {
-        view.keepScreenOn = keepOn || recording != null || lapsing
-        hardwareShutter = {
-            val free = volumeKey && splashDone && !gallery && !settings && !intro && !ready
-            if (free) shutter()
-            free
-        }
-    }
-    DisposableEffect(Unit) { onDispose { hardwareShutter = null; view.keepScreenOn = false } }
 
     Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -372,16 +319,6 @@ fun CameraScreen(activity: ComponentActivity) {
                     if (mode == -6) implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     this.controller = controller
                     scaleType = PreviewView.ScaleType.FIT_CENTER
-                    var downAt = 0L
-                    var fingers = 1
-                    setOnTouchListener { _, e ->
-                        if (e.actionMasked == MotionEvent.ACTION_DOWN) { downAt = e.eventTime; fingers = 1 }
-                        fingers = maxOf(fingers, e.pointerCount)
-                        if (e.actionMasked == MotionEvent.ACTION_UP && fingers == 1 && e.eventTime - downAt < 300 && controller.isTapToFocusEnabled) {
-                            focusAt = androidx.compose.ui.geometry.Offset(e.x, e.y); focusTap++
-                        }
-                        false // biarkan PreviewView tetap mengurus fokus dan cubit zoom
-                    }
                 } }, Modifier.fillMaxSize().graphicsLayer {
                     if (mode == -6) {
                         rotationZ = -tilt
@@ -390,30 +327,14 @@ fun CameraScreen(activity: ComponentActivity) {
                     }
                 })
             }
-            FocusRing(focusAt, focusTap)
-            CaptureAnimation(shot)
-            if (liveActive) LiveAnimation()
+            if (mark && !(video && mode in listOf(0, -2))) PreviewWatermark(wide, markText, markStyle, markPos)
+            ShutterFlash(busy)
             if (grid > 0) GridOverlay(grid == 2)
             if (cross) Crosshair(Modifier.align(Alignment.Center))
             if (mode == -3) XpanGuide()
             if (!video && mode == 0 && !live && (histogram || qr)) ScanOverlay(activity, controller, histogram, qr, Modifier.align(Alignment.TopStart))
-            if (count > 0) Countdown(count, Modifier.align(Alignment.Center))
-            if (recording != null && !liveActive) {
-                Text((if (paused) "❚❚ JEDA " else "● ") + "%02d:%02d".format(seconds / 60, seconds % 60), color = if (paused) Gold else Color.Red,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
-                // Mode Seimbang tidak bisa dijeda karena data kemiringan harus berjalan terus
-                if (mode != -6) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                    Pill(if (paused) "Lanjut" else "Jeda", paused) {
-                        if (paused) recording?.resume() else recording?.pause()
-                        paused = !paused
-                    }
-                }
-            }
-            if (lapsing) Text("Selang waktu: $lapseCount foto", color = Gold, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
-            if (busy && !lapsing) Row(Modifier.align(Alignment.TopEnd).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = Gold, strokeWidth = 2.dp)
-                Text("  Memproses", color = Color.White, fontSize = 11.sp)
-            }
+            if (count > 0) Text("$count", color = Color.White, fontSize = 96.sp, modifier = Modifier.align(Alignment.Center))
+            if (recording != null) Text("● %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
             if (!video) Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 70.dp).size(40.dp)
                 .glass(CircleShape).clickable(enabled = idle) { effects = !effects }, Alignment.Center) {
                 Text("✦", color = if (filter > 0) Gold else Color.White, fontSize = 18.sp)
@@ -458,9 +379,7 @@ fun CameraScreen(activity: ComponentActivity) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.onGloballyPositioned {
-                thumbAt = it.positionInWindow() + androidx.compose.ui.geometry.Offset(it.size.width / 2f, it.size.height / 2f)
-            }) { Thumbnail(activity, last, idle) { gallery = true } }
+            Thumbnail(activity, last, idle) { gallery = true }
         Row(Modifier.weight(1f).padding(horizontal = 10.dp).slideModes().glass(CircleShape).horizontalScroll(rememberScrollState()).padding(4.dp), Arrangement.spacedBy(8.dp)) {
             val base = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             ModeText("VIDEO", video && mode == 0, idle) { video = true; mode = 0 }
@@ -487,31 +406,20 @@ fun CameraScreen(activity: ComponentActivity) {
             }, Alignment.Center) { Text("⟳", color = Color.White, fontSize = 24.sp) }
         }
     }
-    FlyingShot(activity, fly, thumbAt) { fly = null }
     AnimatedVisibility(gallery, enter = Motion.screenIn, exit = Motion.screenOut) {
         GalleryScreen(activity) { gallery = false }
     }
     AnimatedVisibility(settings, enter = Motion.sheetIn, exit = Motion.sheetOut) {
     SettingsPanel(haptic,
-        extra = {
-            fun save(key: String, on: Boolean) = prefs.edit().putBoolean(key, on).apply()
-            fun label(name: String, on: Boolean) = "$name: ${if (on) "ON" else "OFF"}"
-            Pill(label("Suara jepret", sound), sound) { sound = !sound; save("sound", sound) }
-            Pill(label("Tombol volume untuk memotret", volumeKey), volumeKey) { volumeKey = !volumeKey; save("volume", volumeKey) }
-            Pill(label("Layar tetap menyala", keepOn), keepOn) { keepOn = !keepOn; save("awake", keepOn) }
-            Pill(label("Animasi", animationsOn), animationsOn) { animationsOn = !animationsOn; save("anim", animationsOn) }
-            Pill(label("Periksa HP saat dibuka", checkOnStart), checkOnStart) { checkOnStart = !checkOnStart; save("check", checkOnStart) }
-        },
         onHaptic = { haptic = !haptic; prefs.edit().putBoolean("haptic", haptic).apply() },
         onReset = {
             filter = 0; mark = false; markText = "Shot on GlassCam"; markPos = 0; grid = 1
             cross = false; mirror = true; timer = 0; haptic = true
-            sound = true; volumeKey = true; keepOn = true; checkOnStart = true; animationsOn = true
-            prefs.edit().putBoolean("haptic", true).putBoolean("sound", true).putBoolean("volume", true)
-                .putBoolean("awake", true).putBoolean("check", true).putBoolean("anim", true).apply()
+            prefs.edit().putBoolean("haptic", true).apply()
         },
         onClose = { settings = false })
     }
+    var ready by remember { mutableStateOf(true) }
     AnimatedVisibility(!intro && ready, enter = fadeIn(), exit = fadeOut()) { CheckScreen(activity) { ready = false } }
     if (intro) IntroScreen { intro = false; prefs.edit().putBoolean("intro", true).apply() }
 }
