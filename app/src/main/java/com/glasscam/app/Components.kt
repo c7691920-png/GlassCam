@@ -107,3 +107,13 @@ fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, on
         Pill("Kembali", onClick = onClose)
     }
 }
+
+@Composable
+fun ModeText(text: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val color by animateColorAsState(if (!enabled) Color.Gray else if (active) Gold else Color.White, label = "mode")
+    Text(
+        text, color = color, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        modifier = Modifier.clip(CircleShape).background(if (active) Color.White.copy(alpha = .14f) else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp)
+    )
+}

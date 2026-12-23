@@ -76,7 +76,7 @@ fun applyEffects(activity: ComponentActivity, uri: Uri, filter: Int, watermark: 
                 }
                 canvas.drawText(line, x, y, paint)
             }
-            cr.openOutputStream(uri, "wt")!!.use { out.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            cr.openOutputStream(uri, "wt")!!.use { out.compress(Bitmap.CompressFormat.JPEG, 100, it) }
         }.isSuccess
         ContextCompat.getMainExecutor(activity).execute { done(ok) }
     }

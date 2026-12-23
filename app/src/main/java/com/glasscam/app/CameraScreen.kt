@@ -10,6 +10,7 @@ import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -44,6 +45,7 @@ fun CameraScreen(activity: ComponentActivity) {
     val controller = remember {
         LifecycleCameraController(activity).apply {
             videoCaptureQualitySelector = QualitySelector.from(Quality.UHD, FallbackStrategy.higherQualityOrLowerThan(Quality.UHD))
+            imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
             bindToLifecycle(activity)
         }
     }
@@ -79,6 +81,7 @@ fun CameraScreen(activity: ComponentActivity) {
     var qr by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var haptic by remember { mutableStateOf(prefs.getBoolean("haptic", true)) }
+    var more by remember { mutableStateOf(false) }
     var gallery by remember { mutableStateOf(false) }
     var lapsing by remember { mutableStateOf(false) }
     var burst by remember { mutableStateOf(false) }
@@ -147,7 +150,10 @@ fun CameraScreen(activity: ComponentActivity) {
             if (wide) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
         ).build()
         controller.previewResolutionSelector = s
-        controller.imageCaptureResolutionSelector = s
+        controller.imageCaptureResolutionSelector = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(s.aspectRatioStrategy)
+            .setResolutionStrategy(androidx.camera.core.resolutionselector.ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .build()
     }
     LaunchedEffect(recording) { seconds = 0; while (recording != null) { delay(1000); seconds++ } }
 
@@ -225,6 +231,15 @@ fun CameraScreen(activity: ComponentActivity) {
     val idle = recording == null && count == 0 && !busy && !lapsing
 
     Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
+        Row(Modifier.align(Alignment.End).padding(10.dp).clip(CircleShape).background(Color.White.copy(alpha = .1f)).padding(4.dp), Arrangement.spacedBy(4.dp)) {
+            Pill("☾", mode == 3, idle && extensions?.isExtensionAvailable(if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, 3) == true) { video = false; mode = if (mode == 3) 0 else 3 }
+            Pill("⚡", flash != ImageCapture.FLASH_MODE_OFF, idle) {
+                flash = if (flash == ImageCapture.FLASH_MODE_OFF) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+            }
+            Pill("◎", live, idle && !video && mode == 0) { live = !live }
+            Pill("⠿", more, idle) { more = !more }
+        }
+        AnimatedVisibility(more) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(8.dp)) {
             Pill("⚙", enabled = idle) { settings = true }
             Pill("LIVE", live, idle && !video && mode == 0) { live = !live }
@@ -247,6 +262,7 @@ fun CameraScreen(activity: ComponentActivity) {
             Pill("Mirror", mirror, idle && front) { mirror = !mirror }
             Pill("Level", level) { level = !level }
         }
+        }
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
             AndroidView({ PreviewView(it).apply { this.controller = controller; scaleType = PreviewView.ScaleType.FIT_CENTER } }, Modifier.fillMaxSize())
             if (grid > 0) GridOverlay(grid == 2)
@@ -256,13 +272,10 @@ fun CameraScreen(activity: ComponentActivity) {
             if (level) Level(Modifier.align(Alignment.Center))
             if (count > 0) Text("$count", color = Color.White, fontSize = 96.sp, modifier = Modifier.align(Alignment.Center))
             if (recording != null) Text("● %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
-            Row(Modifier.align(Alignment.BottomCenter).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                listOf(.5f, 1f, 2f, 5f).forEach { z ->
-                    val ok = z >= minZoom - .11f && z <= maxZoom
-                    Pill(if (z < 1) ".5" else "${z.toInt()}×", kotlin.math.abs(zoom - z) < .15f, ok) { controller.setZoomRatio(z.coerceAtLeast(minZoom)) }
-                }
-            }
+            ZoomControl(zoom, minZoom, maxZoom, Modifier.align(Alignment.BottomCenter)) { controller.setZoomRatio(it) }
         }
+        AnimatedVisibility(more || mode == -1 || mark) {
+            Column {
         if (mark && !video) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             androidx.compose.material3.OutlinedTextField(markText, { markText = it.take(30) }, singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.White), modifier = Modifier.weight(1f))
@@ -285,33 +298,39 @@ fun CameraScreen(activity: ComponentActivity) {
             }, valueRange = -1f..1f, modifier = Modifier.padding(start = 12.dp))
         }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(10.dp), Alignment.Center) {
+            val press by animateFloatAsState(if (recording != null || lapsing) .6f else 1f, label = "shutter")
+            Box(Modifier.size(78.dp).border(4.dp, Color.White, CircleShape).padding(8.dp).clickable { shutter() }, Alignment.Center) {
+                Box(Modifier.fillMaxSize(press).clip(if (recording != null || lapsing) RoundedCornerShape(10.dp) else CircleShape)
+                    .background(if (video) Color.Red else Color.White))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Thumbnail(activity, last, idle) { gallery = true }
+        Row(Modifier.weight(1f).padding(horizontal = 10.dp).clip(CircleShape).background(Color.White.copy(alpha = .1f)).horizontalScroll(rememberScrollState()).padding(4.dp), Arrangement.spacedBy(8.dp)) {
             val base = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-            Pill("VIDEO", video && mode == 0, idle) { video = true; mode = 0 }
-            Pill("SINEMATIK", mode == -2, idle) { video = true; mode = -2 }
-            Pill("FOTO", !video && mode == 0, idle) { video = false; mode = 0 }
+            ModeText("VIDEO", video && mode == 0, idle) { video = true; mode = 0 }
+            ModeText("SINEMATIK", mode == -2, idle) { video = true; mode = -2 }
+            ModeText("FOTO", !video && mode == 0, idle) { video = false; mode = 0 }
             listOf("MALAM" to 3, "POTRET" to 1, "HDR" to 2).forEach { (name, id) ->
                 val ok = extensions?.isExtensionAvailable(base, id) == true
-                Pill(name, !video && mode == id, idle && ok) { video = false; mode = id }
+                ModeText(name, !video && mode == id, idle && ok) { video = false; mode = id }
             }
-            Pill("PRO", !video && mode == -1, idle) { video = false; mode = -1 }
-            Pill("XPAN", mode == -3, idle) { video = false; mode = -3 }
-            Pill("TIME-LAPSE", mode == -4, idle) { video = false; mode = -4 }
+            ModeText("PRO", !video && mode == -1, idle) { video = false; mode = -1 }
+            ModeText("XPAN", mode == -3, idle) { video = false; mode = -3 }
+            ModeText("TIME-LAPSE", mode == -4, idle) { video = false; mode = -4 }
             if (video) {
-                Pill("$fps fps", fps == 60, idle && mode == 0) { fps = if (fps == 30) 60 else 30 }
-                Pill("Stabil", stabilize, idle) { stabilize = !stabilize }
+                ModeText("$fps fps", fps == 60, idle && mode == 0) { fps = if (fps == 30) 60 else 30 }
+                ModeText("Stabil", stabilize, idle) { stabilize = !stabilize }
             }
-            if (video) Pill(quality, true, idle) { quality = when (quality) { "4K" -> "1080p"; "1080p" -> "720p"; else -> "4K" } }
+            if (video) ModeText(quality, true, idle) { quality = when (quality) { "4K" -> "1080p"; "1080p" -> "720p"; else -> "4K" } }
         }
-        Row(Modifier.fillMaxWidth().padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Pill("Galeri", enabled = idle) { gallery = true }
-            Box(Modifier.size(78.dp).border(4.dp, Color.White, CircleShape).padding(8.dp)
-                .clip(if (recording != null || lapsing) RoundedCornerShape(12.dp) else CircleShape)
-                .background(if (video) Color.Red else Color.White).clickable { shutter() })
-            Pill("Balik", front, idle) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f)).clickable(enabled = idle) {
                 val next = if (front) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
                 if (controller.hasCamera(next)) { front = !front; ev = 0f; mode = 0; manual = Manual(); locked = false }
-            }
+            }, Alignment.Center) { Text("⟲", color = Color.White, fontSize = 24.sp) }
         }
     }
     AnimatedVisibility(gallery, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {

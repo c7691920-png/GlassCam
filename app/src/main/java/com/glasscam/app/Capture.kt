@@ -36,7 +36,7 @@ fun takeXpan(activity: ComponentActivity, controller: LifecycleCameraController,
                 val h = minOf(upright.height, upright.width * 24 / 65)
                 val pano = Bitmap.createBitmap(upright, 0, (upright.height - h) / 2, upright.width, h)
                 val target = activity.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
-                activity.contentResolver.openOutputStream(target)!!.use { pano.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                activity.contentResolver.openOutputStream(target)!!.use { pano.compress(Bitmap.CompressFormat.JPEG, 100, it) }
                 target
             }.getOrNull()
             image.close()
