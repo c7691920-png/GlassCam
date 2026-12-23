@@ -1,0 +1,109 @@
+package com.glasscam.app
+
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.content.Context
+import androidx.compose.foundation.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.atan2
+
+val Gold = Color(0xFFFFD60A)
+
+@Composable
+fun Pill(text: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .9f else 1f, spring(dampingRatio = .4f), label = "bounce")
+    val tint by animateColorAsState(if (active) Gold.copy(alpha = .28f) else Color.White.copy(alpha = .12f), label = "tint")
+    Text(
+        text,
+        color = if (!enabled) Color.Gray else if (active) Gold else Color.White,
+        fontSize = 13.sp,
+        modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale).clip(CircleShape)
+            // lapisan kaca: warna dasar, pantulan atas, dan tepi berkilau
+            .background(tint)
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.White.copy(alpha = .08f))))
+            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .75f), Color.White.copy(alpha = .08f), Color.White.copy(alpha = .4f))), CircleShape)
+            .clickable(touch, null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    )
+}
+
+@Composable
+fun PermissionScreen(onAsk: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+        Pill("Izinkan kamera & mikrofon", onClick = onAsk)
+    }
+}
+
+@Composable
+fun GridOverlay(golden: Boolean) {
+    Canvas(Modifier.fillMaxSize()) {
+        val c = Color.White.copy(alpha = .35f)
+        for (f in if (golden) listOf(.382f, .618f) else listOf(1f / 3, 2f / 3)) {
+            drawLine(c, androidx.compose.ui.geometry.Offset(size.width * f, 0f), androidx.compose.ui.geometry.Offset(size.width * f, size.height))
+            drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height * f), androidx.compose.ui.geometry.Offset(size.width, size.height * f))
+        }
+    }
+}
+
+@Composable
+fun Level(modifier: Modifier) {
+    val context = LocalContext.current
+    var roll by remember { mutableFloatStateOf(0f) }
+    DisposableEffect(Unit) {
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                roll = Math.toDegrees(atan2(e.values[0].toDouble(), e.values[1].toDouble())).toFloat()
+            }
+            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        }
+        sm.registerListener(listener, sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SensorManager.SENSOR_DELAY_UI)
+        onDispose { sm.unregisterListener(listener) }
+    }
+    Box(modifier.width(120.dp).height(2.dp).rotate(roll).background(if (abs(roll) < 1.5f) Gold else Color.White))
+}
+
+@Composable
+fun Crosshair(modifier: Modifier) {
+    Box(modifier.size(28.dp), Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White))
+        Box(Modifier.fillMaxHeight().width(1.dp).background(Color.White))
+    }
+}
+
+@Composable
+fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, onClose: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    Column(
+        Modifier.fillMaxSize().background(Color.Black).clickable(enabled = true, onClick = {}).systemBarsPadding().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text("Pengaturan", color = Color.White, fontSize = 30.sp)
+        Pill(if (haptic) "Getar saat jepret: ON" else "Getar saat jepret: OFF", haptic, onClick = onHaptic)
+        Pill("Kembalikan pengaturan awal", onClick = onReset)
+        Text("Privasi: GlassCam tidak meminta izin internet. Foto dan video disimpan di HP kamu.", color = Color.Gray)
+        Pill("Kembali", onClick = onClose)
+    }
+}

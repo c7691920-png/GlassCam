@@ -1,0 +1,330 @@
+package com.glasscam.app
+
+import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.view.HapticFeedbackConstants
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.animation.*
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.video.*
+import androidx.camera.view.CameraController
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.camera.view.video.AudioConfig
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@SuppressLint("MissingPermission")
+@Composable
+fun CameraScreen(activity: ComponentActivity) {
+    val controller = remember {
+        LifecycleCameraController(activity).apply {
+            videoCaptureQualitySelector = QualitySelector.from(Quality.UHD, FallbackStrategy.higherQualityOrLowerThan(Quality.UHD))
+            bindToLifecycle(activity)
+        }
+    }
+    val main = ContextCompat.getMainExecutor(activity)
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var video by remember { mutableStateOf(false) }
+    var mode by remember { mutableIntStateOf(0) } // 0 = biasa, -1 = Pro, -2 = Sinematik, -3 = XPAN, -4 = Time-lapse, lainnya = ekstensi
+    var live by remember { mutableStateOf(false) }
+    var quality by remember { mutableStateOf("4K") }
+    val extensions = rememberExtensions(activity)
+    var front by remember { mutableStateOf(false) }
+    val prefs = remember { activity.getSharedPreferences("glasscam", 0) }
+    var filter by remember { mutableIntStateOf(prefs.getInt("filter", 0)) }
+    var mark by remember { mutableStateOf(prefs.getBoolean("mark", false)) }
+    var markText by remember { mutableStateOf(prefs.getString("text", "Shot on GlassCam") ?: "") }
+    var markPos by remember { mutableIntStateOf(prefs.getInt("pos", 0)) }
+    val pickLut = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) runCatching {
+            activity.contentResolver.openInputStream(uri)!!.use { input ->
+                java.io.File(activity.filesDir, "lut.cube").outputStream().use { input.copyTo(it) }
+            }
+        }
+    }
+    var markStyle by remember { mutableIntStateOf(prefs.getInt("style", 0)) }
+    var grid by remember { mutableIntStateOf(prefs.getInt("grid", 1)) } // 0 mati, 1 3x3, 2 golden
+    var cross by remember { mutableStateOf(prefs.getBoolean("cross", false)) }
+    var mirror by remember { mutableStateOf(prefs.getBoolean("mirror", true)) }
+    var fps by remember { mutableIntStateOf(30) }
+    var stabilize by remember { mutableStateOf(false) }
+    var histogram by remember { mutableStateOf(false) }
+    var qr by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    var haptic by remember { mutableStateOf(prefs.getBoolean("haptic", true)) }
+    var gallery by remember { mutableStateOf(false) }
+    var lapsing by remember { mutableStateOf(false) }
+    var burst by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf(false) }
+    var wb by remember { mutableIntStateOf(0) }
+    var manual by remember { mutableStateOf(Manual()) }
+    var level by remember { mutableStateOf(true) }
+    var flash by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
+    var wide by remember { mutableStateOf(false) }
+    var timer by remember { mutableIntStateOf(prefs.getInt("timer", 0)) }
+    var count by remember { mutableIntStateOf(0) }
+    var ev by remember { mutableFloatStateOf(0f) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var minZoom by remember { mutableFloatStateOf(1f) }
+    var maxZoom by remember { mutableFloatStateOf(1f) }
+    var recording by remember { mutableStateOf<Recording?>(null) }
+    var seconds by remember { mutableIntStateOf(0) }
+    var last by remember { mutableStateOf<Uri?>(null) }
+
+    fun toast(s: String) = Toast.makeText(activity, s, Toast.LENGTH_SHORT).show()
+    fun values(mime: String, folder: String) = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, "GlassCam_${System.currentTimeMillis()}")
+        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+        if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/GlassCam")
+    }
+
+    DisposableEffect(Unit) {
+        val o = androidx.lifecycle.Observer<androidx.camera.core.ZoomState> {
+            zoom = it.zoomRatio; minZoom = it.minZoomRatio; maxZoom = it.maxZoomRatio
+        }
+        controller.zoomState.observe(activity, o)
+        onDispose { controller.zoomState.removeObserver(o) }
+    }
+    LaunchedEffect(video, front, mode, live, histogram, qr, extensions) {
+        val base = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        controller.cameraSelector = base
+        val uses = when {
+            video -> CameraController.VIDEO_CAPTURE
+            live && mode == 0 -> CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE
+            mode == 0 && (histogram || qr) -> CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
+            else -> CameraController.IMAGE_CAPTURE
+        }
+        runCatching { controller.setEnabledUseCases(uses) }.onFailure { live = false; toast("Foto Live tidak didukung HP ini") }
+        if (!video && mode > 0 && extensions?.isExtensionAvailable(base, mode) == true)
+            controller.cameraSelector = extensions.getExtensionEnabledCameraSelector(base, mode)
+    }
+    LaunchedEffect(mode, video, front, quality, live, extensions, wb, manual, locked, fps, stabilize) {
+        delay(400) // tunggu kamera selesai dipasang ulang
+        val control = controller.cameraControl ?: return@LaunchedEffect
+        val info = controller.cameraInfo ?: return@LaunchedEffect
+        if (mode > 0) androidx.camera.camera2.interop.Camera2CameraControl.from(control).clearCaptureRequestOptions()
+        else applyControls(control, info, if (mode == -1) manual else null, whiteBalances[wb].second, locked, mode == -2, if (video) fps else 0, video && stabilize)
+    }
+    LaunchedEffect(mode, video, front) {
+        if (locked) { locked = false; controller.cameraControl?.cancelFocusAndMetering() }
+        if (mode == -3) wide = false
+        controller.isTapToFocusEnabled = true
+    }
+    LaunchedEffect(quality) {
+        val q = when (quality) { "4K" -> Quality.UHD; "1080p" -> Quality.FHD; else -> Quality.HD }
+        controller.videoCaptureQualitySelector = QualitySelector.from(q, FallbackStrategy.higherQualityOrLowerThan(q))
+    }
+    LaunchedEffect(wide) {
+        val s = ResolutionSelector.Builder().setAspectRatioStrategy(
+            if (wide) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
+        ).build()
+        controller.previewResolutionSelector = s
+        controller.imageCaptureResolutionSelector = s
+    }
+    LaunchedEffect(recording) { seconds = 0; while (recording != null) { delay(1000); seconds++ } }
+
+    LaunchedEffect(filter, mark, markText, markPos, grid, cross, mirror, timer) {
+        prefs.edit().putString("text", markText).putInt("pos", markPos).apply()
+        prefs.edit().putInt("filter", filter).putBoolean("mark", mark).putInt("grid", grid)
+            .putBoolean("cross", cross).putBoolean("mirror", mirror).putInt("timer", timer).apply()
+    }
+    fun finish(uri: Uri?, then: () -> Unit) {
+        if (uri == null || (filter == 0 && !mark)) then()
+        else applyEffects(activity, uri, filter, mark, markText, markPos) { if (!it) toast("Efek gagal, foto asli disimpan"); then() }
+    }
+    fun photo(left: Int = 1) {
+        controller.imageCaptureFlashMode = flash
+        busy = true
+        if (mode == -3) {
+            takeXpan(activity, controller, front && mirror, values("image/jpeg", "Pictures")) {
+                if (it == null) busy = false
+                if (it != null) finish(it) { busy = false; last = it; toast("XPAN tersimpan") } else toast("XPAN gagal")
+            }
+            return
+        }
+        val out = ImageCapture.OutputFileOptions.Builder(activity.contentResolver,
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values("image/jpeg", "Pictures"))
+            .setMetadata(ImageCapture.Metadata().apply { isReversedHorizontal = front && mirror }).build()
+        controller.takePicture(out, main, object : ImageCapture.OnImageSavedCallback {
+            override fun onImageSaved(r: ImageCapture.OutputFileResults) {
+                last = r.savedUri
+                finish(r.savedUri) { if (left > 1) photo(left - 1) else { busy = false; toast("Foto tersimpan") } }
+            }
+            override fun onError(e: ImageCaptureException) { busy = false; toast("Gagal: ${e.message}") }
+        })
+    }
+    fun toggleLock() {
+        val control = controller.cameraControl ?: return
+        if (locked) control.cancelFocusAndMetering()
+        else {
+            val center = androidx.camera.core.SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(.5f, .5f)
+            control.startFocusAndMetering(androidx.camera.core.FocusMeteringAction.Builder(center).disableAutoCancel().build())
+        }
+        controller.isTapToFocusEnabled = locked
+        locked = !locked
+    }
+    LaunchedEffect(lapsing) {
+        while (lapsing) { if (!busy) photo(); delay(3000) }
+    }
+    fun record() {
+        recording?.let { it.stop(); return }
+        val out = MediaStoreOutputOptions.Builder(activity.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+            .setContentValues(values("video/mp4", "Movies")).build()
+        controller.enableTorch(flash == ImageCapture.FLASH_MODE_ON)
+        recording = controller.startRecording(out, AudioConfig.create(true), main) { e ->
+            if (e is VideoRecordEvent.Finalize) {
+                recording = null
+                controller.enableTorch(false)
+                if (e.hasError()) toast("Video gagal (${e.error})") else { last = e.outputResults.outputUri; toast("Video tersimpan") }
+            }
+        }
+    }
+    fun livePhoto() {
+        record()
+        scope.launch { delay(1500); photo(); delay(1500); recording?.stop() }
+    }
+    fun shutter() {
+        if (mode == -4) { lapsing = !lapsing; return }
+        if (count > 0 || busy) return
+        if (haptic) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (recording != null) { if (video) record(); return }
+        scope.launch {
+            count = timer
+            while (count > 0) { delay(1000); count-- }
+            if (video) record() else if (live && mode == 0) livePhoto() else photo(if (burst && mode == 0) 5 else 1)
+        }
+    }
+    val idle = recording == null && count == 0 && !busy && !lapsing
+
+    Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(8.dp)) {
+            Pill("⚙", enabled = idle) { settings = true }
+            Pill("LIVE", live, idle && !video && mode == 0) { live = !live }
+            val flashName = when (flash) { ImageCapture.FLASH_MODE_ON -> "ON"; ImageCapture.FLASH_MODE_AUTO -> "AUTO"; else -> "OFF" }
+            Pill("Flash $flashName", flash != ImageCapture.FLASH_MODE_OFF, idle) {
+                flash = when (flash) { ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_ON; ImageCapture.FLASH_MODE_ON -> ImageCapture.FLASH_MODE_AUTO; else -> ImageCapture.FLASH_MODE_OFF }
+            }
+            Pill(if (timer == 0) "Timer" else "${timer}s", timer > 0, idle) { timer = when (timer) { 0 -> 3; 3 -> 10; else -> 0 } }
+            Pill(if (wide) "16:9" else "4:3", wide, idle && !video && mode != -3) { wide = !wide }
+            Pill(listOf("Grid", "3×3", "Golden")[grid], grid > 0) { grid = (grid + 1) % 3 }
+            Pill("Bidik", cross) { cross = !cross }
+            Pill("Histogram", histogram, idle && !video && mode == 0 && !live) { histogram = !histogram }
+            Pill("Scan QR", qr, idle && !video && mode == 0 && !live) { qr = !qr }
+            Pill("Filter ${filters[filter]}", filter > 0, idle && !video) { filter = (filter + 1) % filters.size }
+            Pill("Impor LUT", enabled = idle && !video) { pickLut.launch("*/*") }
+            Pill("Watermark", mark, idle && !video) { mark = !mark }
+            Pill("WB ${whiteBalances[wb].first}", wb > 0, mode <= 0) { wb = (wb + 1) % whiteBalances.size }
+            Pill("AE/AF Lock", locked, mode <= 0) { toggleLock() }
+            Pill("Burst ×5", burst, idle && !video && mode == 0) { burst = !burst }
+            Pill("Mirror", mirror, idle && front) { mirror = !mirror }
+            Pill("Level", level) { level = !level }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
+            AndroidView({ PreviewView(it).apply { this.controller = controller; scaleType = PreviewView.ScaleType.FIT_CENTER } }, Modifier.fillMaxSize())
+            if (grid > 0) GridOverlay(grid == 2)
+            if (cross) Crosshair(Modifier.align(Alignment.Center))
+            if (mode == -3) XpanGuide()
+            if (!video && mode == 0 && !live && (histogram || qr)) ScanOverlay(activity, controller, histogram, qr, Modifier.align(Alignment.TopStart))
+            if (level) Level(Modifier.align(Alignment.Center))
+            if (count > 0) Text("$count", color = Color.White, fontSize = 96.sp, modifier = Modifier.align(Alignment.Center))
+            if (recording != null) Text("● %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
+            Row(Modifier.align(Alignment.BottomCenter).padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                listOf(.5f, 1f, 2f, 5f).forEach { z ->
+                    val ok = z >= minZoom - .11f && z <= maxZoom
+                    Pill(if (z < 1) ".5" else "${z.toInt()}×", kotlin.math.abs(zoom - z) < .15f, ok) { controller.setZoomRatio(z.coerceAtLeast(minZoom)) }
+                }
+            }
+        }
+        if (mark && !video) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            androidx.compose.material3.OutlinedTextField(markText, { markText = it.take(30) }, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White), modifier = Modifier.weight(1f))
+            Pill(listOf("Kiri", "Tengah", "Kanan")[markPos]) { markPos = (markPos + 1) % 3 }
+            Pill(watermarkStyles[markStyle]) {
+                markStyle = (markStyle + 1) % watermarkStyles.size
+                prefs.edit().putInt("style", markStyle).apply()
+            }
+        }
+        Box(Modifier.animateContentSize()) {
+        if (mode == -1 && !video) ProPanel(controller.cameraInfo, manual) { manual = it }
+        else Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("EV", color = Gold)
+            Slider(ev, { v ->
+                ev = v
+                controller.cameraInfo?.exposureState?.takeIf { it.isExposureCompensationSupported }?.let {
+                    val r = it.exposureCompensationRange
+                    controller.cameraControl?.setExposureCompensationIndex((v * r.upper).toInt().coerceIn(r.lower, r.upper))
+                }
+            }, valueRange = -1f..1f, modifier = Modifier.padding(start = 12.dp))
+        }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+            val base = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            Pill("VIDEO", video && mode == 0, idle) { video = true; mode = 0 }
+            Pill("SINEMATIK", mode == -2, idle) { video = true; mode = -2 }
+            Pill("FOTO", !video && mode == 0, idle) { video = false; mode = 0 }
+            listOf("MALAM" to 3, "POTRET" to 1, "HDR" to 2).forEach { (name, id) ->
+                val ok = extensions?.isExtensionAvailable(base, id) == true
+                Pill(name, !video && mode == id, idle && ok) { video = false; mode = id }
+            }
+            Pill("PRO", !video && mode == -1, idle) { video = false; mode = -1 }
+            Pill("XPAN", mode == -3, idle) { video = false; mode = -3 }
+            Pill("TIME-LAPSE", mode == -4, idle) { video = false; mode = -4 }
+            if (video) {
+                Pill("$fps fps", fps == 60, idle && mode == 0) { fps = if (fps == 30) 60 else 30 }
+                Pill("Stabil", stabilize, idle) { stabilize = !stabilize }
+            }
+            if (video) Pill(quality, true, idle) { quality = when (quality) { "4K" -> "1080p"; "1080p" -> "720p"; else -> "4K" } }
+        }
+        Row(Modifier.fillMaxWidth().padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Pill("Galeri", enabled = idle) { gallery = true }
+            Box(Modifier.size(78.dp).border(4.dp, Color.White, CircleShape).padding(8.dp)
+                .clip(if (recording != null || lapsing) RoundedCornerShape(12.dp) else CircleShape)
+                .background(if (video) Color.Red else Color.White).clickable { shutter() })
+            Pill("Balik", front, idle) {
+                val next = if (front) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                if (controller.hasCamera(next)) { front = !front; ev = 0f; mode = 0; manual = Manual(); locked = false }
+            }
+        }
+    }
+    AnimatedVisibility(gallery, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
+        GalleryScreen(activity) { gallery = false }
+    }
+    AnimatedVisibility(settings, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+    SettingsPanel(haptic,
+        onHaptic = { haptic = !haptic; prefs.edit().putBoolean("haptic", haptic).apply() },
+        onReset = {
+            filter = 0; mark = false; markText = "Shot on GlassCam"; markPos = 0; grid = 1
+            cross = false; mirror = true; timer = 0; haptic = true
+            prefs.edit().putBoolean("haptic", true).apply()
+        },
+        onClose = { settings = false })
+    }
+}
