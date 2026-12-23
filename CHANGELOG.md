@@ -1,5 +1,19 @@
 # Perubahan
 
+## 8.0
+- Animasi pembuka, rana saat memotret, Foto Live, hasil terbang ke galeri, fokus, dan hitung mundur
+- Tombol volume untuk memotret, suara jepret, layar tetap menyala
+- Jeda video, batal timer, penghitung selang waktu
+- Peringatan memori hampir penuh, info file di galeri
+- Pengaturan untuk mematikan animasi dan pemeriksaan HP
+- Klip Foto Live tidak lagi memunculkan pesan "Video tersimpan"
+
+## 7.9
+- Penjelasan saat tombol menu ditekan, termasuk alasan kalau tidak bisa dipakai
+
+## 7.8
+- Ikon di menu dan galeri
+
 ## 7.7
 - Menu bulat berlabel
 - Layar izin dengan centang

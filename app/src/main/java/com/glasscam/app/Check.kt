@@ -49,7 +49,8 @@ private fun checks(context: Context): List<Item> {
 fun CheckScreen(context: Context, onDone: () -> Unit) {
     val items = remember { checks(context) }
     var shown by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(splashDone) {
+        if (!splashDone) return@LaunchedEffect
         while (shown < items.size) { delay(220); shown++ }
         delay(900)
         onDone()

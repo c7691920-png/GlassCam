@@ -96,7 +96,7 @@ fun Crosshair(modifier: Modifier) {
 }
 
 @Composable
-fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, onClose: () -> Unit) {
+fun SettingsPanel(haptic: Boolean, extra: @Composable () -> Unit, onHaptic: () -> Unit, onReset: () -> Unit, onClose: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onClose)
     val context = LocalContext.current
     var info by remember { mutableStateOf(false) }
@@ -107,6 +107,7 @@ fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, on
     ) {
         Text("Pengaturan", color = Color.White, fontSize = 30.sp)
         Pill(if (haptic) "Getar saat jepret: ON" else "Getar saat jepret: OFF", haptic, onClick = onHaptic)
+        extra()
         Pill("Kembalikan pengaturan awal", onClick = onReset)
         Text("Warna kaca", color = Color.White)
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {

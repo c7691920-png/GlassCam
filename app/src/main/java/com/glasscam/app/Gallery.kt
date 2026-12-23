@@ -63,6 +63,18 @@ private fun thumbnail(activity: ComponentActivity, media: Media, px: Int = 360):
     }
 }.getOrNull()
 
+private fun describe(activity: ComponentActivity, media: Media): String {
+    val date = SimpleDateFormat("d MMMM yyyy, HH.mm", Locale("id")).format(Date(media.date * 1000))
+    val columns = arrayOf(MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.SIZE)
+    val extra = runCatching {
+        activity.contentResolver.query(media.uri, columns, null, null, null)?.use {
+            if (!it.moveToFirst()) null
+            else "\nResolusi: ${it.getInt(0)} × ${it.getInt(1)}\nUkuran: %.1f MB".format(it.getLong(2) / 1_048_576.0)
+        }
+    }.getOrNull().orEmpty()
+    return "Nama: ${media.name}\nJenis: ${if (media.video) "Video" else "Foto"}\nTanggal: $date$extra"
+}
+
 private val Blue = Color(0xFFFFD60A)
 
 @Composable
@@ -74,7 +86,10 @@ private fun Picture(activity: ComponentActivity, media: Media, px: Int, scale: C
 
 @Composable
 private fun Action(text: String, color: Color = Blue, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Text(text, color = color, fontSize = 16.sp, modifier = modifier.clickable(onClick = onClick).padding(12.dp))
+    Column(modifier.clickable(onClick = onClick).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.material3.Icon(iconFor(text), text, Modifier.size(22.dp), tint = color)
+        if (text != "♥" && text != "♡") Text(text.removePrefix("‹ "), color = color, fontSize = 11.sp)
+    }
 }
 
 @Composable
@@ -118,6 +133,12 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
         shown.groupBy { format.format(Date(it.date * 1000)) }
     }
     adding?.let { AlbumDialog(prefs, it) { adding = null } }
+    var details by remember { mutableStateOf<String?>(null) }
+    details?.let { text ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { details = null },
+            confirmButton = { Pill("Tutup") { details = null } },
+            title = { Text("Info file") }, text = { Text(text) })
+    }
     LaunchedEffect(shown.size, tab) { if (shown.isNotEmpty()) grid.scrollToItem(shown.size + months.size - 1) }
     BackHandler { if (open >= 0) open = -1 else if (selecting) stopSelecting() else onClose() }
     fun toast(t: String) = Toast.makeText(activity, t, Toast.LENGTH_SHORT).show()
@@ -178,6 +199,7 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(12.dp).glass(androidx.compose.foundation.shape.CircleShape), Arrangement.SpaceEvenly) {
+                Action("Info") { details = describe(activity, media) }
                 Action("+ Album") { adding = key }
                 Action("Bagikan") { send(Intent.ACTION_SEND, media) }
                 Action(if (key in favorites) "♥" else "♡") {

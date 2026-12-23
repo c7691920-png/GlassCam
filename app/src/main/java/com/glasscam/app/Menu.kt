@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
@@ -28,19 +32,44 @@ fun MenuGrid(content: @Composable () -> Unit) {
     }
 }
 
-private fun symbol(label: String) = listOf(
-    "LIVE" to "◎", "Flash" to "⚡", "Timer" to "⏱", "16:9" to "▭", "4:3" to "▢", "Grid" to "▦", "3×3" to "▦", "Golden" to "▦",
-    "Bidik" to "＋", "Histogram" to "▁▅▇", "Scan" to "⌗", "Filter" to "◍", "Impor" to "⤓", "Watermark" to "▣",
-    "WB" to "☀", "AE/AF" to "⊙", "Burst" to "❐", "Mirror" to "⇋", "⚙" to "⚙"
-).firstOrNull { label.startsWith(it.first) || it.first == label }?.second
-    ?: if (label.endsWith("s")) "⏱" else "•"
+fun iconFor(label: String): ImageVector {
+    val icons = listOf(
+        "⚙" to Icons.Rounded.Settings, "LIVE" to Icons.Rounded.MotionPhotosOn, "Flash" to Icons.Rounded.FlashOn,
+        "Timer" to Icons.Rounded.Timer, "16:9" to Icons.Rounded.AspectRatio, "4:3" to Icons.Rounded.AspectRatio,
+        "Grid" to Icons.Rounded.GridOn, "3×3" to Icons.Rounded.GridOn, "Golden" to Icons.Rounded.GridOn,
+        "Bidik" to Icons.Rounded.CenterFocusWeak, "Histogram" to Icons.Rounded.BarChart, "Scan" to Icons.Rounded.QrCodeScanner,
+        "Filter" to Icons.Rounded.Palette, "Impor" to Icons.Rounded.FileUpload, "Watermark" to Icons.Rounded.BrandingWatermark,
+        "WB" to Icons.Rounded.WbSunny, "AE/AF" to Icons.Rounded.Lock, "Burst" to Icons.Rounded.BurstMode,
+        "Mirror" to Icons.Rounded.Flip, "Bagikan" to Icons.Rounded.Share, "♥" to Icons.Rounded.Favorite,
+        "♡" to Icons.Rounded.FavoriteBorder, "Hapus" to Icons.Rounded.Delete, "Yakin" to Icons.Rounded.Delete,
+        "+ Album" to Icons.Rounded.LibraryAdd, "Album" to Icons.Rounded.PhotoAlbum, "Pulihkan" to Icons.Rounded.Restore,
+        "Semua" to Icons.Rounded.PhotoLibrary, "Favorit" to Icons.Rounded.Favorite, "Video" to Icons.Rounded.Videocam,
+        "Dihapus" to Icons.Rounded.Delete, "Kamera" to Icons.Rounded.PhotoCamera, "‹" to Icons.Rounded.ArrowBack, "Info" to Icons.Rounded.Info
+    )
+    // label timer berupa "3s" atau "10s"
+    return icons.firstOrNull { label.startsWith(it.first) }?.second
+        ?: if (label.endsWith("s")) Icons.Rounded.Timer else Icons.Rounded.Circle
+}
+
+private fun explain(label: String): String? = listOf(
+    "LIVE" to "Foto Live: foto plus video pendek, dua file", "Timer" to "Jeda sebelum memotret", "Grid" to "Garis bantu komposisi",
+    "Bidik" to "Tanda tengah layar", "Histogram" to "Grafik terang gelap, mode Foto", "Scan" to "Arahkan ke kode QR",
+    "Filter" to "Diterapkan ke foto saat disimpan", "Impor" to "Pilih file LUT .cube", "Watermark" to "Tulisan pada foto dan video",
+    "WB" to "Keseimbangan warna", "AE/AF" to "Kunci fokus dan terang di tengah", "Burst" to "Lima foto berurutan",
+    "Mirror" to "Balik hasil kamera depan"
+).firstOrNull { label.startsWith(it.first) }?.second
 
 @Composable
 fun MenuTile(text: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val color = if (!enabled) Color.Gray else if (active) Gold else Color.White
-    Column(Modifier.width(76.dp).clickable(enabled = enabled, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(76.dp).clickable {
+        val message = if (enabled) explain(text) else "$text tidak bisa dipakai di mode atau HP ini"
+        if (message != null) android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+        if (enabled) onClick()
+    }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(50.dp).glass(CircleShape).background(if (active) Gold.copy(alpha = .28f) else Color.Transparent), Alignment.Center) {
-            Text(symbol(text), color = color, fontSize = 18.sp)
+            Icon(iconFor(text), null, Modifier.size(22.dp), tint = color)
         }
         Text(if (text == "⚙") "Pengaturan" else text, color = color, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 2)
     }

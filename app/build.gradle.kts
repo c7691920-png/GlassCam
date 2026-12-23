@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.glasscam.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.glasscam.app"; minSdk = 26; targetSdk = 35; versionCode = 77; versionName = "7.7" }
+    defaultConfig { applicationId = "com.glasscam.app"; minSdk = 26; targetSdk = 35; versionCode = 80; versionName = "8.0" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -21,6 +21,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     val cx = "1.4.1"
     listOf("camera-effects", "camera-camera2", "camera-lifecycle", "camera-view", "camera-video", "camera-extensions").forEach { implementation("androidx.camera:$it:$cx") }
