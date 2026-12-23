@@ -92,6 +92,6 @@ private fun blurBackground(activity: ComponentActivity, uri: Uri): Boolean {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     })
     canvas.restoreToCount(layer)
-    cr.openOutputStream(uri, "wt")!!.use { out.compress(Bitmap.CompressFormat.JPEG, 97, it) }
+    cr.openOutputStream(uri, "wt")!!.use { out.compress(Bitmap.CompressFormat.JPEG, 100, it) }
     return true
 }

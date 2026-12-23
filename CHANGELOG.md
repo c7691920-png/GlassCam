@@ -1,5 +1,37 @@
 # Perubahan
 
+## 7.6
+- Watermark Liquid Glass
+- Ukuran, tanggal, nama HP, dan posisi atas/bawah
+
+## 7.5
+- Kaca dan tepinya lebih halus
+
+## 7.4
+- Efek kaca baru dengan 6 pilihan warna
+- Latar ikon hitam sedikit terang
+
+## 7.3
+- Garis waterpas di tengah layar dihapus
+
+## 7.2
+- Animasi pembuka dan jepretan baru
+- Latar ikon abu gelap
+
+## 7.1
+- Animasi tekan di semua tombol
+- Pemeriksaan komponen HP saat aplikasi dibuka
+
+## 7.0
+- Animasi buka-tutup dan tombol lebih halus
+
+## 6.9
+- Watermark tampil langsung di preview dan video, dengan nama HP
+- Galeri memuat foto lebih tajam
+
+## 6.8
+- Galeri menampilkan foto asli, bukan thumbnail
+
 ## 6.7
 - Tahan dan geser bilah mode
 

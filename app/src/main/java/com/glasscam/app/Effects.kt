@@ -7,7 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 
-val watermarkStyles = listOf("Klasik", "Film", "Kaca", "Bingkai")
+val watermarkStyles = listOf("Klasik", "Film", "Kaca", "Bingkai", "Liquid Glass")
 val filters = listOf("Asli", "B&W", "Hangat", "Dingin", "Vivid", "Sepia", "Vignette", "LUT", "Halus", "Vintage", "Retro", "Pudar", "Film BW")
 private val worker = Executors.newSingleThreadExecutor()
 
@@ -76,29 +76,8 @@ fun applyEffects(activity: ComponentActivity, uri: Uri, filter: Int, watermark: 
                         floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
                 })
             }
-            if (watermark) {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    textSize = out.width * .035f
-                    setShadowLayer(8f, 0f, 2f, Color.BLACK)
-                }
-                val date = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.US).format(java.util.Date())
-                val line = "${text.ifBlank { "GlassCam" }}  •  $date"
-                val margin = out.width * .04f
-                paint.textAlign = listOf(Paint.Align.LEFT, Paint.Align.CENTER, Paint.Align.RIGHT)[position]
-                val x = listOf(margin, out.width / 2f, out.width - margin)[position]
-                val style = activity.getSharedPreferences("glasscam", 0).getInt("style", 0)
-                val y = out.height - margin
-                if (style == 1) { paint.color = 0xFFFF9F0A.toInt(); paint.typeface = Typeface.MONOSPACE }
-                if (style == 2) canvas.drawRoundRect(margin / 2, y - paint.textSize * 1.6f, out.width - margin / 2, y + paint.textSize * .7f,
-                    paint.textSize, paint.textSize, Paint().apply { color = 0x66000000 })
-                if (style == 3) {
-                    canvas.drawRect(0f, out.height - margin * 2.5f, out.width.toFloat(), out.height.toFloat(), Paint().apply { color = Color.WHITE })
-                    paint.color = Color.BLACK
-                    paint.clearShadowLayer()
-                }
-                canvas.drawText(line, x, y, paint)
-            }
+            if (watermark) drawWatermark(canvas, out.width.toFloat(), out.height.toFloat(), text, phoneName(activity),
+                activity.getSharedPreferences("glasscam", 0).getInt("style", 0), position)
             cr.openOutputStream(uri, "wt")!!.use { out.compress(Bitmap.CompressFormat.JPEG, 100, it) }
         }.isSuccess
         ContextCompat.getMainExecutor(activity).execute { done(ok) }

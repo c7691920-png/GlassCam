@@ -23,7 +23,7 @@ fun WatermarkPicker(selected: Int, onPick: (Int) -> Unit) {
                 Box(Modifier.size(84.dp, 96.dp).clip(shape)
                     .background(Brush.verticalGradient(listOf(Color(0xFF4A6A8A), Color(0xFF8A6450))))
                     .border(2.dp, if (i == selected) Gold else Color.Transparent, shape)) {
-                    val strip = when (i) { 2 -> Color(0x66000000); 3 -> Color.White; else -> Color.Transparent }
+                    val strip = when (i) { 2 -> Color(0x66000000); 3 -> Color.White; 4 -> Color.White.copy(alpha = .35f); else -> Color.Transparent }
                     Text("GlassCam", Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(strip).padding(6.dp),
                         color = when (i) { 1 -> Color(0xFFFF9F0A); 3 -> Color.Black; else -> Color.White },
                         fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -37,7 +37,7 @@ fun WatermarkPicker(selected: Int, onPick: (Int) -> Unit) {
 /** Layar pembuka, hanya tampil sekali. */
 @Composable
 fun IntroScreen(onStart: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color.Black).clickable {}.systemBarsPadding().padding(24.dp),
+    Column(Modifier.fillMaxSize().background(Color.Black).clickable(null, null) {}.systemBarsPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom)) {
         Text("◉", color = Gold, fontSize = 72.sp)
         Text("Jernih di setiap jepretan.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)

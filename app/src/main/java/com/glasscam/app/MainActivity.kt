@@ -26,6 +26,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         check()
         if (!allowed) ask.launch(needed)
-        setContent { if (allowed) CameraScreen(this) else PermissionScreen { ask.launch(needed) } }
+        glassIndex = getSharedPreferences("glasscam", 0).getInt("glass", 0).coerceIn(0, glassStyles.lastIndex)
+        MarkOptions.load(this)
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides PressScale) {
+                if (allowed) CameraScreen(this) else PermissionScreen { ask.launch(needed) }
+            }
+        }
     }
 }

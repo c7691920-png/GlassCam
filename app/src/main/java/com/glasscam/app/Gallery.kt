@@ -51,7 +51,13 @@ private fun load(activity: ComponentActivity): List<Media> {
 }
 
 private fun thumbnail(activity: ComponentActivity, media: Media, px: Int = 360): Bitmap? = runCatching {
-    if (Build.VERSION.SDK_INT >= 29) activity.contentResolver.loadThumbnail(media.uri, Size(px, px), null)
+    // Layar penuh: baca file foto asli, bukan thumbnail, supaya tidak pecah
+    if (!media.video && px > 1000 && Build.VERSION.SDK_INT >= 28)
+        android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(activity.contentResolver, media.uri)) { decoder, info, _ ->
+            val longest = maxOf(info.size.width, info.size.height)
+            if (longest > 4096) decoder.setTargetSize(info.size.width * 4096 / longest, info.size.height * 4096 / longest)
+        }
+    else if (Build.VERSION.SDK_INT >= 29) activity.contentResolver.loadThumbnail(media.uri, Size(px, px), null)
     else activity.contentResolver.openInputStream(media.uri)!!.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = if (px > 1000) 2 else 8 })
     }

@@ -31,23 +31,21 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.atan2
 
-val Gold = Color(0xFFFFD60A)
+val Gold: Color get() = glassStyles[glassIndex].accent
 
 @Composable
 fun Pill(text: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .9f else 1f, spring(dampingRatio = .4f), label = "bounce")
-    val tint by animateColorAsState(if (active) Gold.copy(alpha = .28f) else Color.White.copy(alpha = .12f), label = "tint")
+    val scale by animateFloatAsState(if (pressed) .9f else 1f, spring(dampingRatio = .65f, stiffness = 500f), label = "bounce")
+    val tint by animateColorAsState(if (active) Gold.copy(alpha = .28f) else Color.Transparent, Motion.open(), label = "tint")
     Text(
         text,
         color = if (!enabled) Color.Gray else if (active) Gold else Color.White,
         fontSize = 13.sp,
         modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale).clip(CircleShape)
-            // lapisan kaca: warna dasar, pantulan atas, dan tepi berkilau
+            .glass(CircleShape)
             .background(tint)
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.White.copy(alpha = .08f))))
-            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .75f), Color.White.copy(alpha = .08f), Color.White.copy(alpha = .4f))), CircleShape)
             .clickable(touch, null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp)
     )
@@ -103,13 +101,22 @@ fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, on
     val context = LocalContext.current
     var info by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).clickable(enabled = true, onClick = {}).systemBarsPadding()
+        Modifier.fillMaxSize().background(Color.Black).clickable(null, null) {}.systemBarsPadding()
             .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Pengaturan", color = Color.White, fontSize = 30.sp)
         Pill(if (haptic) "Getar saat jepret: ON" else "Getar saat jepret: OFF", haptic, onClick = onHaptic)
         Pill("Kembalikan pengaturan awal", onClick = onReset)
+        Text("Warna kaca", color = Color.White)
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            glassStyles.forEachIndexed { i, style ->
+                Pill(style.name, glassIndex == i) {
+                    glassIndex = i
+                    context.getSharedPreferences("glasscam", 0).edit().putInt("glass", i).apply()
+                }
+            }
+        }
         Pill("Info komponen HP", info) { info = !info }
         androidx.compose.animation.AnimatedVisibility(info) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -129,7 +136,7 @@ fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, on
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ModeText(text: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val color by animateColorAsState(if (!enabled) Color.Gray else if (active) Gold else Color.White, label = "mode")
+    val color by animateColorAsState(if (!enabled) Color.Gray else if (active) Gold else Color.White, Motion.open(), label = "mode")
     val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     var width by remember { mutableIntStateOf(0) }
     val entry = remember { ModeEntry(0f, active, enabled, onClick) }

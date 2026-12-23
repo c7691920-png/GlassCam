@@ -149,6 +149,19 @@ fun CameraScreen(activity: ComponentActivity) {
         val q = when (quality) { "4K" -> Quality.UHD; "1080p" -> Quality.FHD; else -> Quality.HD }
         controller.videoCaptureQualitySelector = QualitySelector.from(q, FallbackStrategy.higherQualityOrLowerThan(q))
     }
+    val liveMark = remember { LiveWatermark(phoneName(activity)) }
+    DisposableEffect(Unit) { onDispose { controller.clearEffects(); liveMark.close() } }
+    SideEffect { liveMark.text = markText; liveMark.style = markStyle; liveMark.position = markPos }
+    LaunchedEffect(mark, video, mode, live, front) {
+        controller.clearEffects()
+        // Mode Seimbang, XPAN, Potret AI, dan mode ekstensi diberi watermark tanpa preview langsung
+        if (mark && mode in listOf(0, -1, -2, -4)) {
+            var targets = androidx.camera.core.CameraEffect.PREVIEW
+            if (video || (live && mode == 0)) targets = targets or androidx.camera.core.CameraEffect.VIDEO_CAPTURE
+            runCatching { controller.setEffects(setOf(liveMark.effect(targets))) }
+                .onFailure { toast("Watermark langsung tidak didukung HP ini") }
+        }
+    }
     LaunchedEffect(wide) {
         val s = ResolutionSelector.Builder().setAspectRatioStrategy(
             if (wide) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
@@ -277,7 +290,7 @@ fun CameraScreen(activity: ComponentActivity) {
                 IconToggle(3, more, idle) { more = !more }
             }
         }
-        AnimatedVisibility(more) {
+        AnimatedVisibility(more, enter = Motion.panelIn, exit = Motion.panelOut) {
         @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.fillMaxWidth().padding(10.dp).glass(RoundedCornerShape(28.dp)).padding(12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             Pill("⚙", enabled = idle) { settings = true }
             Pill("LIVE", live, idle && !video && mode == 0) { live = !live }
@@ -293,12 +306,11 @@ fun CameraScreen(activity: ComponentActivity) {
             Pill("Scan QR", qr, idle && !video && mode == 0 && !live) { qr = !qr }
             Pill("Filter ${filters[filter]}", filter > 0, idle && !video) { filter = (filter + 1) % filters.size }
             Pill("Impor LUT", enabled = idle && !video) { pickLut.launch("*/*") }
-            Pill("Watermark", mark, idle && !video) { mark = !mark }
+            Pill("Watermark", mark, idle) { mark = !mark }
             Pill("WB ${whiteBalances[wb].first}", wb > 0, mode <= 0) { wb = (wb + 1) % whiteBalances.size }
             Pill("AE/AF Lock", locked, mode <= 0) { toggleLock() }
             Pill("Burst ×5", burst, idle && !video && mode == 0) { burst = !burst }
             Pill("Mirror", mirror, idle && front) { mirror = !mirror }
-            Pill("Level", level) { level = !level }
         }
         }
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
@@ -315,11 +327,11 @@ fun CameraScreen(activity: ComponentActivity) {
                     }
                 })
             }
+            ShutterFlash(busy)
             if (grid > 0) GridOverlay(grid == 2)
             if (cross) Crosshair(Modifier.align(Alignment.Center))
             if (mode == -3) XpanGuide()
             if (!video && mode == 0 && !live && (histogram || qr)) ScanOverlay(activity, controller, histogram, qr, Modifier.align(Alignment.TopStart))
-            if (level) Level(Modifier.align(Alignment.Center))
             if (count > 0) Text("$count", color = Color.White, fontSize = 96.sp, modifier = Modifier.align(Alignment.Center))
             if (recording != null) Text("● %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
             if (!video) Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 70.dp).size(40.dp)
@@ -328,21 +340,22 @@ fun CameraScreen(activity: ComponentActivity) {
             }
             ZoomControl(zoom, minZoom, maxZoom, Modifier.align(Alignment.BottomCenter)) { controller.setZoomRatio(it) }
         }
-        AnimatedVisibility(effects && !video) {
+        AnimatedVisibility(effects && !video, enter = Motion.panelIn, exit = Motion.panelOut) {
             FilterStrip(filter) { filter = it }
         }
-        AnimatedVisibility(more || mode == -1 || mark) {
+        AnimatedVisibility(more || mode == -1 || mark, enter = Motion.panelIn, exit = Motion.panelOut) {
             Column {
-        if (mark && !video) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (mark) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             androidx.compose.material3.OutlinedTextField(markText, { markText = it.take(30) }, singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.White), modifier = Modifier.weight(1f))
             Pill(listOf("Kiri", "Tengah", "Kanan")[markPos]) { markPos = (markPos + 1) % 3 }
         }
-        if (mark && !video) WatermarkPicker(markStyle) {
+        if (mark) WatermarkPicker(markStyle) {
             markStyle = it
             prefs.edit().putInt("style", it).apply()
         }
-        Box(Modifier.animateContentSize()) {
+        if (mark) MarkControls()
+        Box(Modifier.animateContentSize(Motion.open())) {
         if (mode == -1 && !video) ProPanel(controller.cameraInfo, manual) { manual = it }
         else Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("EV", color = Gold)
@@ -358,7 +371,7 @@ fun CameraScreen(activity: ComponentActivity) {
             }
         }
         Box(Modifier.fillMaxWidth().padding(10.dp), Alignment.Center) {
-            val press by animateFloatAsState(if (recording != null || lapsing) .6f else 1f, label = "shutter")
+            val press by animateFloatAsState(if (recording != null || lapsing) .6f else 1f, Motion.open(), label = "shutter")
             Box(Modifier.size(78.dp).border(4.dp, Color.White, CircleShape).padding(8.dp).clickable { shutter() }, Alignment.Center) {
                 Box(Modifier.fillMaxSize(press).clip(if (recording != null || lapsing) RoundedCornerShape(10.dp) else CircleShape)
                     .background(if (video) Color.Red else Color.White))
@@ -392,10 +405,10 @@ fun CameraScreen(activity: ComponentActivity) {
             }, Alignment.Center) { Text("⟳", color = Color.White, fontSize = 24.sp) }
         }
     }
-    AnimatedVisibility(gallery, enter = fadeIn() + scaleIn(initialScale = .8f), exit = fadeOut() + scaleOut(targetScale = .8f)) {
+    AnimatedVisibility(gallery, enter = Motion.screenIn, exit = Motion.screenOut) {
         GalleryScreen(activity) { gallery = false }
     }
-    AnimatedVisibility(settings, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+    AnimatedVisibility(settings, enter = Motion.sheetIn, exit = Motion.sheetOut) {
     SettingsPanel(haptic,
         onHaptic = { haptic = !haptic; prefs.edit().putBoolean("haptic", haptic).apply() },
         onReset = {
@@ -406,7 +419,6 @@ fun CameraScreen(activity: ComponentActivity) {
         onClose = { settings = false })
     }
     var ready by remember { mutableStateOf(true) }
-    LaunchedEffect(intro) { if (!intro) { delay(900); ready = false } }
-    AnimatedVisibility(!intro && ready, enter = fadeIn(), exit = fadeOut()) { ReadyScreen() }
+    AnimatedVisibility(!intro && ready, enter = fadeIn(), exit = fadeOut()) { CheckScreen(activity) { ready = false } }
     if (intro) IntroScreen { intro = false; prefs.edit().putBoolean("intro", true).apply() }
 }
