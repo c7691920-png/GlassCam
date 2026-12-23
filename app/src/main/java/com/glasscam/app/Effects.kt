@@ -8,7 +8,7 @@ import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 
 val watermarkStyles = listOf("Klasik", "Film", "Kaca", "Bingkai")
-val filters = listOf("Asli", "B&W", "Hangat", "Dingin", "Vivid", "Sepia", "Vignette", "LUT")
+val filters = listOf("Asli", "B&W", "Hangat", "Dingin", "Vivid", "Sepia", "Vignette", "LUT", "Halus", "Vintage", "Retro", "Pudar", "Film BW")
 private val worker = Executors.newSingleThreadExecutor()
 
 private fun matrixFor(filter: Int) = ColorMatrix().apply {
@@ -17,6 +17,10 @@ private fun matrixFor(filter: Int) = ColorMatrix().apply {
         2 -> setScale(1.1f, 1.02f, .88f, 1f)
         3 -> setScale(.9f, 1f, 1.12f, 1f)
         4 -> setSaturation(1.35f)
+        9 -> set(floatArrayOf(.95f,.12f,.05f,0f,12f, .05f,.9f,.05f,0f,6f, .04f,.1f,.72f,0f,8f, 0f,0f,0f,1f,0f))
+        10 -> set(floatArrayOf(1.15f,0f,0f,0f,6f, 0f,1.0f,0f,0f,-4f, 0f,0f,.85f,0f,18f, 0f,0f,0f,1f,0f))
+        11 -> set(floatArrayOf(.82f,.08f,.02f,0f,32f, .03f,.82f,.02f,0f,30f, .03f,.08f,.78f,0f,34f, 0f,0f,0f,1f,0f))
+        12 -> { setSaturation(0f); postConcat(ColorMatrix(floatArrayOf(1.2f,0f,0f,0f,-22f, 0f,1.2f,0f,0f,-22f, 0f,0f,1.2f,0f,-22f, 0f,0f,0f,1f,0f))) }
         5 -> { setSaturation(0f); postConcat(ColorMatrix().apply { setScale(1.15f, 1f, .8f, 1f) }) }
     }
 }
@@ -45,7 +49,26 @@ fun applyEffects(activity: ComponentActivity, uri: Uri, filter: Int, watermark: 
             val canvas = Canvas(out)
             canvas.drawBitmap(upright, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(matrixFor(filter)) })
             if (filter == 7) applyCube(out, java.io.File(activity.filesDir, "lut.cube"))
-            if (filter == 6) {
+            if (filter == 8) {
+                // Halus: tumpuk versi lembut secara tipis, detail asli tetap terlihat
+                val soft = Bitmap.createScaledBitmap(upright, maxOf(1, upright.width / 4), maxOf(1, upright.height / 4), true)
+                canvas.drawBitmap(soft, null, Rect(0, 0, out.width, out.height), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 90 })
+            }
+            if (filter == 9 || filter == 10 || filter == 12) {
+                // Butiran film: pola acak kecil yang diulang di seluruh foto
+                val random = java.util.Random(7)
+                val noise = IntArray(256 * 256) {
+                    val v = random.nextInt(256)
+                    Color.argb(22, v, v, v)
+                }
+                val tile = Bitmap.createBitmap(noise, 256, 256, Bitmap.Config.ARGB_8888)
+                canvas.drawRect(0f, 0f, out.width.toFloat(), out.height.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                    shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+                        setLocalMatrix(Matrix().apply { setScale(out.width / 1600f, out.width / 1600f) })
+                    }
+                })
+            }
+            if (filter == 6 || filter == 9 || filter == 10) {
                 val radius = maxOf(out.width, out.height) * .7f
                 canvas.drawRect(0f, 0f, out.width.toFloat(), out.height.toFloat(), Paint().apply {
                     shader = RadialGradient(out.width / 2f, out.height / 2f, radius,

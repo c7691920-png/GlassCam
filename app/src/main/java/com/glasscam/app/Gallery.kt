@@ -37,14 +37,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class Media(val uri: Uri, val video: Boolean, val date: Long)
+private data class Media(val uri: Uri, val video: Boolean, val date: Long, val name: String)
 
 private fun load(activity: ComponentActivity): List<Media> {
     val result = mutableListOf<Media>()
     listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI to false, MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true).forEach { (table, video) ->
-        activity.contentResolver.query(table, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED),
+        activity.contentResolver.query(table, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME),
             "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?", arrayOf("GlassCam_%"), null)?.use {
-            while (it.moveToNext()) result.add(Media(ContentUris.withAppendedId(table, it.getLong(0)), video, it.getLong(1)))
+            while (it.moveToNext()) result.add(Media(ContentUris.withAppendedId(table, it.getLong(0)), video, it.getLong(1), it.getString(2).substringBeforeLast('.')))
         }
     }
     return result.sortedBy { it.date } // terbaru di bawah seperti Foto iPhone
@@ -57,7 +57,7 @@ private fun thumbnail(activity: ComponentActivity, media: Media, px: Int = 360):
     }
 }.getOrNull()
 
-private val Blue = Color(0xFF0A84FF)
+private val Blue = Color(0xFFFFD60A)
 
 @Composable
 private fun Picture(activity: ComponentActivity, media: Media, px: Int, scale: ContentScale, modifier: Modifier) {
@@ -80,6 +80,9 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
     var open by remember { mutableIntStateOf(-1) }
     var confirm by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
+    var selecting by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    fun stopSelecting() { selecting = false; picked = emptySet() }
     val grid = rememberLazyGridState()
     var album by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf<String?>(null) }
@@ -110,7 +113,7 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
     }
     adding?.let { AlbumDialog(prefs, it) { adding = null } }
     LaunchedEffect(shown.size, tab) { if (shown.isNotEmpty()) grid.scrollToItem(shown.size + months.size - 1) }
-    BackHandler { if (open >= 0) open = -1 else onClose() }
+    BackHandler { if (open >= 0) open = -1 else if (selecting) stopSelecting() else onClose() }
     fun toast(t: String) = Toast.makeText(activity, t, Toast.LENGTH_SHORT).show()
     fun send(action: String, media: Media) {
         val type = if (media.video) "video/*" else "image/*"
@@ -127,7 +130,7 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
             val key = media.uri.toString()
             LaunchedEffect(pager.currentPage) { confirm = false; open = pager.currentPage }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Action("‹ Kembali") { open = -1 }
+                Pill("‹") { open = -1 }
                 Text(SimpleDateFormat("d MMM yyyy  HH.mm", Locale("id")).format(Date(media.date * 1000)), color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -148,10 +151,27 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
                             }
                         }
                         .graphicsLayer(scaleX = scale, scaleY = scale))
+                    val clipUri = if (!m.video && m.name.startsWith("GlassCam_LIVE_")) items.firstOrNull { it.video && it.name == m.name }?.uri else null
+                    if (clipUri != null) {
+                        var playing by remember { mutableStateOf(false) }
+                        Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                            detectTapGestures(onLongPress = { playing = true }, onPress = { tryAwaitRelease(); playing = false })
+                        })
+                        androidx.compose.animation.AnimatedVisibility(playing, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                            androidx.compose.ui.viewinterop.AndroidView({ context ->
+                                android.widget.VideoView(context).apply {
+                                    setVideoURI(clipUri)
+                                    setOnPreparedListener { player -> player.isLooping = true; start() }
+                                }
+                            })
+                        }
+                        Text("◎ LIVE · tahan untuk memutar", color = Color.White, fontSize = 12.sp,
+                            modifier = Modifier.align(Alignment.TopStart).padding(12.dp).glass(androidx.compose.foundation.shape.CircleShape).padding(10.dp))
+                    }
                     if (m.video) Text("▶", color = Color.White, fontSize = 56.sp, modifier = Modifier.clickable { send(Intent.ACTION_VIEW, m) })
                 }
             }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth().padding(12.dp).glass(androidx.compose.foundation.shape.CircleShape), Arrangement.SpaceEvenly) {
                 Action("+ Album") { adding = key }
                 Action("Bagikan") { send(Intent.ACTION_SEND, media) }
                 Action(if (key in favorites) "♥" else "♡") {
@@ -173,8 +193,11 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(listOf("Perpustakaan", "Favorit", "Video", "Baru Dihapus", "Album")[tab], color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
-                Action("Kamera", onClick = onClose)
+                Text(listOf("Pustaka", "Favorit", "Video", "Baru Dihapus", "Album")[tab], color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
+                Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(8.dp)) {
+                    Pill(if (selecting) "Batal" else "Pilih") { if (selecting) stopSelecting() else selecting = true }
+                    Pill("Kamera", onClick = onClose)
+                }
             }
             if (tab == 4) Row(Modifier.horizontalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(8.dp)) {
                 albumNames(prefs).forEach { name -> Pill(name, album == name) { album = name } }
@@ -186,8 +209,15 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
                         Text(month, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
                     }
                     items(list, key = { it.uri.toString() }) { media ->
-                        Box(Modifier.aspectRatio(1f).padding(.75.dp).background(Color.DarkGray).clickable { open = shown.indexOf(media) }) {
+                        Box(Modifier.aspectRatio(1f).padding(.75.dp).animateItem().background(Color.DarkGray).clickable {
+                            val k = media.uri.toString()
+                            if (!selecting) open = shown.indexOf(media)
+                            else picked = if (k in picked) picked - k else picked + k
+                        }) {
                             Picture(activity, media, 360, ContentScale.Crop, Modifier.fillMaxSize())
+                            if (media.uri.toString() in picked) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f)), Alignment.Center) {
+                                Text("✓", color = Blue, fontSize = 28.sp)
+                            }
                             if (media.video) Text("▶", color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp))
                             if (media.uri.toString() in favorites) Text("♥", color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp))
                         }
@@ -195,9 +225,25 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
                 }
             }
             if (shown.isEmpty()) Text("Belum ada foto atau video", color = Color.Gray, modifier = Modifier.padding(24.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            androidx.compose.animation.AnimatedVisibility(selecting && picked.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                    Pill("Bagikan") {
+                        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(picked.map { Uri.parse(it) }))
+                        runCatching { activity.startActivity(Intent.createChooser(intent, "Bagikan")) }
+                    }
+                    Text("${picked.size} dipilih", color = Color.White)
+                    if (tab != 3) Pill("Hapus") {
+                        val now = System.currentTimeMillis()
+                        saveTrash(trash + picked.map { "$it|$now" })
+                        stopSelecting()
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(12.dp).glass(androidx.compose.foundation.shape.CircleShape), Arrangement.SpaceEvenly) {
                 listOf("Semua", "Favorit", "Video", "Dihapus", "Album").forEachIndexed { i, name ->
-                    Action(name, if (tab == i) Blue else Color.Gray) { tab = i }
+                    Action(name, if (tab == i) Blue else Color.Gray) { tab = i; stopSelecting() }
                 }
             }
         }

@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -49,14 +50,32 @@ fun ZoomControl(zoom: Float, min: Float, max: Float, modifier: Modifier, onZoom:
         AnimatedVisibility(dragging) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("%.1f×".format(zoom), color = Gold, fontSize = 16.sp)
-                Canvas(Modifier.fillMaxWidth().height(48.dp)) {
-                    val radius = size.width
-                    for (i in -30..30) {
-                        val angle = i * .022f - (ln(zoom) * .5f % .022f)
-                        val x = size.width / 2 + radius * sin(angle)
-                        val y = 8f + radius * (1 - cos(angle))
-                        drawLine(if (i == 0) Gold else Color.White.copy(alpha = .7f), Offset(x, y), Offset(x, y + if (i % 5 == 0) 28f else 14f), 3f)
+                Text("≈ ${(24 * zoom).roundToInt()} mm", color = Color.White, fontSize = 11.sp)
+                Canvas(Modifier.fillMaxWidth().height(90.dp)) {
+                    val r = size.width * .8f
+                    val cx = size.width / 2
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.WHITE
+                        textSize = 12.sp.toPx()
+                        textAlign = android.graphics.Paint.Align.CENTER
                     }
+                    // Busur skala logaritmik: tanda tengah = zoom saat ini
+                    fun point(a: Float, depth: Float) = Offset(cx + (r - depth) * sin(a), 8f + r - (r - depth) * cos(a))
+                    for (i in -10..50) {
+                        val value = exp(i * .06f)
+                        val a = (i * .06f - ln(zoom)) * .5f
+                        if (value in min..max && abs(a) < .65f)
+                            drawLine(Color.White.copy(alpha = .6f), point(a, 0f), point(a, 18f), 2f)
+                    }
+                    listOf(.6f, 1f, 2f, 3f, 5f, 10f).forEach { v ->
+                        val a = (ln(v) - ln(zoom)) * .5f
+                        if (v >= min - .05f && v <= max && abs(a) < .65f) {
+                            drawLine(Color.White, point(a, 0f), point(a, 30f), 4f)
+                            val p = point(a, 62f)
+                            drawContext.canvas.nativeCanvas.drawText(if (v < 1) "0.6" else "${v.toInt()}", p.x, p.y, paint)
+                        }
+                    }
+                    drawLine(Gold, point(0f, -8f), point(0f, 34f), 6f)
                 }
             }
         }

@@ -6,6 +6,10 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.content.Context
 import androidx.compose.foundation.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -96,24 +100,50 @@ fun Crosshair(modifier: Modifier) {
 @Composable
 fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, onClose: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onClose)
+    val context = LocalContext.current
+    var info by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).clickable(enabled = true, onClick = {}).systemBarsPadding().padding(20.dp),
+        Modifier.fillMaxSize().background(Color.Black).clickable(enabled = true, onClick = {}).systemBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Pengaturan", color = Color.White, fontSize = 30.sp)
         Pill(if (haptic) "Getar saat jepret: ON" else "Getar saat jepret: OFF", haptic, onClick = onHaptic)
         Pill("Kembalikan pengaturan awal", onClick = onReset)
+        Pill("Info komponen HP", info) { info = !info }
+        androidx.compose.animation.AnimatedVisibility(info) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                remember { deviceReport(context) }.forEach { (name, value) ->
+                    Column {
+                        Text(name, color = Gold, fontSize = 12.sp)
+                        Text(value, color = Color.White, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
         Text("Privasi: GlassCam tidak meminta izin internet. Foto dan video disimpan di HP kamu.", color = Color.Gray)
         Pill("Kembali", onClick = onClose)
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ModeText(text: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val color by animateColorAsState(if (!enabled) Color.Gray else if (active) Gold else Color.White, label = "mode")
+    val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var width by remember { mutableIntStateOf(0) }
+    val entry = remember { ModeEntry(0f, active, enabled, onClick) }
+    SideEffect { entry.active = active; entry.enabled = enabled; entry.pick = onClick }
+    DisposableEffect(text) {
+        modeEntries[text] = entry
+        onDispose { modeEntries.remove(text) }
+    }
+    LaunchedEffect(active, width) {
+        if (active && width > 0) requester.bringIntoView(androidx.compose.ui.geometry.Rect(-250f, 0f, width + 250f, 1f))
+    }
     Text(
         text, color = color, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-        modifier = Modifier.clip(CircleShape).background(if (active) Color.White.copy(alpha = .14f) else Color.Transparent)
+        modifier = Modifier.onGloballyPositioned { entry.x = it.positionInWindow().x }.bringIntoViewRequester(requester).onSizeChanged { width = it.width }.clip(CircleShape).background(if (active) Color.White.copy(alpha = .14f) else Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp)
     )
 }

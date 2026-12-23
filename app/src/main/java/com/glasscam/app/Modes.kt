@@ -72,6 +72,19 @@ fun applyControls(
         ?.let { b.setCaptureRequestOption(CR.CONTROL_AE_TARGET_FPS_RANGE, it) }
     if (stabilize && read(info, CC.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)?.contains(CR.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true)
         b.setCaptureRequestOption(CR.CONTROL_VIDEO_STABILIZATION_MODE, CR.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+    // Foto: minta pemrosesan terbaik dari sensor agar tidak bernoda dan tetap tajam
+    if (fps == 0) {
+        val hqNr = CR.NOISE_REDUCTION_MODE_HIGH_QUALITY
+        if (read(info, CC.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.contains(hqNr) == true)
+            b.setCaptureRequestOption(CR.NOISE_REDUCTION_MODE, hqNr)
+        val hqEdge = CR.EDGE_MODE_HIGH_QUALITY
+        if (read(info, CC.EDGE_AVAILABLE_EDGE_MODES)?.contains(hqEdge) == true)
+            b.setCaptureRequestOption(CR.EDGE_MODE, hqEdge)
+        b.setCaptureRequestOption(CR.JPEG_QUALITY, 100.toByte())
+    }
+    val ois = CR.LENS_OPTICAL_STABILIZATION_MODE_ON
+    if (read(info, CC.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)?.contains(ois) == true)
+        b.setCaptureRequestOption(CR.LENS_OPTICAL_STABILIZATION_MODE, ois)
     if (manual != null && manualSupported(info)) {
         val range = read(info, CC.SENSOR_INFO_SENSITIVITY_RANGE)
         if (manual.iso != null && range != null) {
