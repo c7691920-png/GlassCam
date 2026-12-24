@@ -31,7 +31,18 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.atan2
 
-val Gold: Color get() = glassStyles[glassIndex].accent
+val accents = listOf("Ikut kaca" to Color.Unspecified, "Biru" to Color(0xFF64B5F6), "Hijau" to Color(0xFF81C784),
+    "Merah muda" to Color(0xFFF48FB1), "Ungu" to Color(0xFFB39DDB), "Oranye" to Color(0xFFFFB74D))
+var accentIndex by mutableIntStateOf(0)
+val Gold: Color get() = if (accentIndex == 0) glassStyles[glassIndex].accent else accents[accentIndex].second
+
+val hapticLevels = listOf("Lemah", "Sedang", "Kuat")
+
+fun buzz(context: Context) {
+    val level = context.getSharedPreferences("glasscam", 0).getInt("hapticLevel", 1).coerceIn(0, 2)
+    val vibrator = context.getSystemService(android.os.Vibrator::class.java) ?: return
+    vibrator.vibrate(android.os.VibrationEffect.createOneShot(listOf(15L, 30L, 60L)[level], listOf(60, 140, 255)[level]))
+}
 
 @Composable
 fun Pill(text: String, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
@@ -107,7 +118,30 @@ fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, on
     ) {
         Text("Pengaturan", color = Color.White, fontSize = 30.sp)
         Pill(if (haptic) "Getar saat jepret: ON" else "Getar saat jepret: OFF", haptic, onClick = onHaptic)
-        Pill("Kembalikan pengaturan awal", onClick = onReset)
+        var level by remember { mutableIntStateOf(context.getSharedPreferences("glasscam", 0).getInt("hapticLevel", 1)) }
+        if (haptic) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            hapticLevels.forEachIndexed { i, name ->
+                Pill(name, level == i) {
+                    level = i
+                    context.getSharedPreferences("glasscam", 0).edit().putInt("hapticLevel", i).apply()
+                    buzz(context)
+                }
+            }
+        }
+        Pill("Kembalikan pengaturan awal") {
+            level = 1; accentIndex = 0
+            context.getSharedPreferences("glasscam", 0).edit().putInt("hapticLevel", 1).putInt("accent", 0).apply()
+            onReset()
+        }
+        Text("Warna aksen", color = Color.White)
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            accents.forEachIndexed { i, accent ->
+                Pill(accent.first, accentIndex == i) {
+                    accentIndex = i
+                    context.getSharedPreferences("glasscam", 0).edit().putInt("accent", i).apply()
+                }
+            }
+        }
         Text("Warna kaca", color = Color.White)
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             glassStyles.forEachIndexed { i, style ->

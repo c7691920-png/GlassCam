@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.glasscam.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.glasscam.app"; minSdk = 26; targetSdk = 35; versionCode = 84; versionName = "8.4" }
+    defaultConfig { applicationId = "com.glasscam.app"; minSdk = 26; targetSdk = 35; versionCode = 86; versionName = "8.6" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

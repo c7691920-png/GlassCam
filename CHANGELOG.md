@@ -1,5 +1,13 @@
 # Perubahan
 
+## 8.6
+- Potret AI: hasil tidak lagi diturunkan resolusinya di HP dengan RAM di bawah 5 GB
+
+## 8.5
+- Sembunyikan foto di galeri GlassCam
+- Pilihan warna aksen
+- Kekuatan getar
+
 ## 8.4
 - Rekam video tanpa suara
 - Cari foto di galeri berdasarkan tanggal

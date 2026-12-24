@@ -44,7 +44,7 @@ fun iconFor(label: String): ImageVector {
         "♡" to Icons.Rounded.FavoriteBorder, "Hapus" to Icons.Rounded.Delete, "Yakin" to Icons.Rounded.Delete,
         "+ Album" to Icons.Rounded.LibraryAdd, "Album" to Icons.Rounded.PhotoAlbum, "Pulihkan" to Icons.Rounded.Restore,
         "Semua" to Icons.Rounded.PhotoLibrary, "Favorit" to Icons.Rounded.Favorite, "Video" to Icons.Rounded.Videocam,
-        "Dihapus" to Icons.Rounded.Delete, "Kamera" to Icons.Rounded.PhotoCamera, "‹" to Icons.Rounded.ArrowBack
+        "Dihapus" to Icons.Rounded.Delete, "Kamera" to Icons.Rounded.PhotoCamera, "‹" to Icons.Rounded.ArrowBack, "Sembunyi" to Icons.Rounded.VisibilityOff
     )
     // label timer berupa "3s" atau "10s"
     return icons.firstOrNull { label.startsWith(it.first) }?.second

@@ -65,7 +65,7 @@ private fun thumbnail(activity: ComponentActivity, media: Media, px: Int = 360):
     }
 }.getOrNull()
 
-private val Blue = Color(0xFFFFD60A)
+private val Blue: Color get() = Gold
 
 @Composable
 private fun Picture(activity: ComponentActivity, media: Media, px: Int, scale: ContentScale, modifier: Modifier) {
@@ -116,11 +116,21 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
         if (expired.isNotEmpty()) saveTrash(trash - expired)
         items = withContext(Dispatchers.IO) { load(activity) }
     }
-    val alive = items.filter { it.uri.toString() !in trashed }
+    // Disembunyikan hanya di galeri GlassCam; file tetap ada di HP
+    var hidden by remember { mutableStateOf(prefs.getStringSet("hidden", emptySet())!!.toSet()) }
+    val alive = items.filter { it.uri.toString() !in trashed && it.uri.toString() !in hidden }
+    fun toggleHidden(media: Media) {
+        // Live Photo: foto dan klipnya disembunyikan bersama
+        val keys = items.filter { it.uri == media.uri || (media.name.startsWith("GlassCam_LIVE_") && it.name == media.name) }
+            .map { it.uri.toString() }.toSet()
+        hidden = if (media.uri.toString() in hidden) hidden - keys else hidden + keys
+        prefs.edit().putStringSet("hidden", hidden).apply()
+    }
     val shown = when (tab) {
         1 -> alive.filter { it.uri.toString() in favorites }
         2 -> alive.filter { it.video }
         3 -> items.filter { it.uri.toString() in trashed }
+        5 -> items.filter { it.uri.toString() in hidden && it.uri.toString() !in trashed }
         4 -> albumItems(prefs, album).let { set -> alive.filter { it.uri.toString() in set } }
         else -> alive
     }.let { list ->
@@ -193,7 +203,10 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
                 Pill("‹") { slideshow = false; open = -1 }
                 Text(SimpleDateFormat("d MMM yyyy  HH.mm", Locale("id")).format(Date(media.date * 1000)), color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                if (tab != 3) Pill(if (key in hidden) "Tampilkan" else "Sembunyikan") {
+                    slideshow = false; toggleHidden(media); open = -1
+                }
                 if (!media.video && tab != 3) Pill("Duplikat") { slideshow = false; duplicate(media) }
                 Pill("Info") { slideshow = false; info = media }
                 Pill(if (slideshow) "Stop" else "Slideshow", slideshow) { slideshow = !slideshow }
@@ -258,7 +271,7 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(listOf("Pustaka", "Favorit", "Video", "Baru Dihapus", "Album")[tab], color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
+                Text(listOf("Pustaka", "Favorit", "Video", "Baru Dihapus", "Album", "Tersembunyi")[tab], color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
                 Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(8.dp)) {
                     Pill(if (selecting) "Batal" else "Pilih") { if (selecting) stopSelecting() else selecting = true }
                     Pill("Kamera", onClick = onClose)
@@ -332,7 +345,7 @@ fun GalleryScreen(activity: ComponentActivity, onClose: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(12.dp).glass(androidx.compose.foundation.shape.CircleShape), Arrangement.SpaceEvenly) {
-                listOf("Semua", "Favorit", "Video", "Dihapus", "Album").forEachIndexed { i, name ->
+                listOf("Semua", "Favorit", "Video", "Dihapus", "Album", "Sembunyi").forEachIndexed { i, name ->
                     Action(name, if (tab == i) Blue else Color.Gray) { tab = i; confirmAll = false; stopSelecting() }
                 }
             }

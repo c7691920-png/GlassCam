@@ -17,7 +17,9 @@ private val worker = Executors.newSingleThreadExecutor()
 fun applyPortrait(activity: ComponentActivity, uri: Uri, done: (Boolean) -> Unit) {
     worker.execute {
         val ok = try {
-            blurBackground(activity, uri)
+            // Coba resolusi tinggi dulu; turunkan hanya kalau memori HP tidak cukup
+            try { blurBackground(activity, uri, 4096) }
+            catch (e: OutOfMemoryError) { blurBackground(activity, uri, 3072) }
         } catch (e: Throwable) {
             false
         }
@@ -25,7 +27,7 @@ fun applyPortrait(activity: ComponentActivity, uri: Uri, done: (Boolean) -> Unit
     }
 }
 
-private fun blurBackground(activity: ComponentActivity, uri: Uri): Boolean {
+private fun blurBackground(activity: ComponentActivity, uri: Uri, limit: Int): Boolean {
     val cr = activity.contentResolver
     val orientation = cr.openInputStream(uri)!!.use {
         ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
@@ -34,7 +36,6 @@ private fun blurBackground(activity: ComponentActivity, uri: Uri): Boolean {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     cr.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
     var sample = 1
-    val limit = if (ramGb(activity) < 5f) 3072 else 4096
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > limit) sample *= 2
     val source = cr.openInputStream(uri)!!.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })

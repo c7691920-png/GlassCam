@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.*
@@ -276,7 +275,7 @@ fun CameraScreen(activity: ComponentActivity) {
     fun shutter() {
         if (mode == -4) { lapsing = !lapsing; return }
         if (count > 0 || busy) return
-        if (haptic) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (haptic) buzz(activity)
         if (recording != null) { if (video) record(); return }
         // Cek ruang kosong dulu supaya hasil tidak rusak karena penyimpanan penuh
         val free = android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path).availableBytes

@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         check()
         glassIndex = getSharedPreferences("glasscam", 0).getInt("glass", 0).coerceIn(0, glassStyles.lastIndex)
         MarkOptions.load(this)
+        accentIndex = getSharedPreferences("glasscam", 0).getInt("accent", 0).coerceIn(0, accents.lastIndex)
         setContent {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides PressScale) {
                 if (allowed) CameraScreen(this) else PermissionList(this, version) { ask.launch(arrayOf(it)) }
