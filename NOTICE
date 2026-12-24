@@ -1,0 +1,3 @@
+GlassCam
+Modified from PhotonCamera (https://github.com/hinnka) under the Apache License 2.0. See LICENSE.
+Changes: app name, launcher icon, donation link, community links removed, glass style in settings.
