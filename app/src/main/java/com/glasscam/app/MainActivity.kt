@@ -9,7 +9,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 
+/** Diisi layar kamera; null berarti tombol volume bekerja seperti biasa. */
+var volumeShutter: (() -> Unit)? = null
+
 class MainActivity : ComponentActivity() {
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val action = volumeShutter
+        if (action != null && (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (event.repeatCount == 0) action()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     private var allowed by mutableStateOf(false)
     private var version by mutableIntStateOf(0)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { check() }

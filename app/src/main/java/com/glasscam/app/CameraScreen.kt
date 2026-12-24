@@ -103,6 +103,9 @@ fun CameraScreen(activity: ComponentActivity) {
     var maxZoom by remember { mutableFloatStateOf(1f) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var seconds by remember { mutableIntStateOf(0) }
+    var paused by remember { mutableStateOf(false) }
+    var mute by remember { mutableStateOf(prefs.getBoolean("mute", false)) }
+    var strength by remember { mutableFloatStateOf(prefs.getFloat("strength", 1f)) }
     var last by remember { mutableStateOf<Uri?>(null) }
 
     var liveName by remember { mutableStateOf<String?>(null) }
@@ -172,7 +175,7 @@ fun CameraScreen(activity: ComponentActivity) {
             .setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
             .build()
     }
-    LaunchedEffect(recording) { seconds = 0; while (recording != null) { delay(1000); seconds++ } }
+    LaunchedEffect(recording) { seconds = 0; paused = false; while (recording != null) { delay(1000); if (!paused) seconds++ } }
 
     LaunchedEffect(filter, mark, markText, markPos, grid, cross, mirror, timer) {
         prefs.edit().putString("text", markText).putInt("pos", markPos).apply()
@@ -184,7 +187,10 @@ fun CameraScreen(activity: ComponentActivity) {
         else applyEffects(activity, uri, filter, mark, markText, markPos) { if (!it) toast("Efek gagal, foto asli disimpan"); then() }
     }
     fun photo(left: Int = 1) {
-        controller.imageCaptureFlashMode = flash
+        // Kamera depan tidak punya lampu, jadi layar dijadikan flash
+        val screenFlash = front && mode != -3 && flash == ImageCapture.FLASH_MODE_ON
+        runCatching { controller.imageCaptureFlashMode = if (screenFlash) ImageCapture.FLASH_MODE_SCREEN else flash }
+            .onFailure { toast("Flash layar tidak didukung di mode ini") }
         busy = true
         if (mode == -3) {
             takeXpan(activity, controller, front && mirror, values("image/jpeg", "Pictures")) {
@@ -198,6 +204,7 @@ fun CameraScreen(activity: ComponentActivity) {
             .setMetadata(ImageCapture.Metadata().apply { isReversedHorizontal = front && mirror }).build()
         controller.takePicture(out, main, object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(r: ImageCapture.OutputFileResults) {
+                if (screenFlash) controller.imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
                 last = r.savedUri
                 val next = { finish(r.savedUri) { if (left > 1) photo(left - 1) else { busy = false; toast("Foto tersimpan ${sizeText(activity, r.savedUri, false)}") } } }
                 val saved = r.savedUri
@@ -206,7 +213,9 @@ fun CameraScreen(activity: ComponentActivity) {
                     next()
                 } else next()
             }
-            override fun onError(e: ImageCaptureException) { busy = false; toast("Gagal: ${e.message}") }
+            override fun onError(e: ImageCaptureException) {
+                if (screenFlash) controller.imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
+                busy = false; toast("Gagal: ${e.message}") }
         })
     }
     fun toggleLock() {
@@ -234,7 +243,7 @@ fun CameraScreen(activity: ComponentActivity) {
         val out = MediaStoreOutputOptions.Builder(activity.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
             .setContentValues(values("video/mp4", "Movies")).build()
         controller.enableTorch(flash == ImageCapture.FLASH_MODE_ON)
-        recording = controller.startRecording(out, AudioConfig.create(true), main) { e ->
+        recording = controller.startRecording(out, AudioConfig.create(!mute), main) { e ->
             if (e is VideoRecordEvent.Start && balanced) tracker.begin()
             if (e is VideoRecordEvent.Finalize) {
                 recording = null
@@ -269,6 +278,10 @@ fun CameraScreen(activity: ComponentActivity) {
         if (count > 0 || busy) return
         if (haptic) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         if (recording != null) { if (video) record(); return }
+        // Cek ruang kosong dulu supaya hasil tidak rusak karena penyimpanan penuh
+        val free = android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path).availableBytes
+        val needed = if (video || (live && mode == 0)) 500L else 100L
+        if (free < needed * 1024 * 1024) { toast("Penyimpanan hampir penuh, kosongkan dulu"); return }
         scope.launch {
             count = timer
             while (count > 0) { delay(1000); count-- }
@@ -276,6 +289,11 @@ fun CameraScreen(activity: ComponentActivity) {
         }
     }
     val idle = recording == null && count == 0 && !busy && !lapsing
+    // Layar tetap menyala selama merekam, selang waktu, dan hitung mundur
+    val stayOn = recording != null || lapsing || count > 0
+    DisposableEffect(stayOn) { view.keepScreenOn = stayOn; onDispose { view.keepScreenOn = false } }
+    SideEffect { volumeShutter = if (gallery || settings || intro) null else ({ shutter() }) }
+    DisposableEffect(Unit) { onDispose { volumeShutter = null } }
 
     Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -311,6 +329,7 @@ fun CameraScreen(activity: ComponentActivity) {
             MenuTile("AE/AF Lock", locked, mode <= 0) { toggleLock() }
             MenuTile("Burst ×5", burst, idle && !video && mode == 0) { burst = !burst }
             MenuTile("Mirror", mirror, idle && front) { mirror = !mirror }
+            MenuTile("Tanpa suara", mute, idle) { mute = !mute; prefs.edit().putBoolean("mute", mute).apply() }
         }
         }
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
@@ -318,6 +337,7 @@ fun CameraScreen(activity: ComponentActivity) {
                 AndroidView({ PreviewView(it).apply {
                     if (mode == -6) implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     this.controller = controller
+                    setScreenFlashWindow(activity.window)
                     scaleType = PreviewView.ScaleType.FIT_CENTER
                 } }, Modifier.fillMaxSize().graphicsLayer {
                     if (mode == -6) {
@@ -335,6 +355,13 @@ fun CameraScreen(activity: ComponentActivity) {
             if (!video && mode == 0 && !live && (histogram || qr)) ScanOverlay(activity, controller, histogram, qr, Modifier.align(Alignment.TopStart))
             if (count > 0) Text("$count", color = Color.White, fontSize = 96.sp, modifier = Modifier.align(Alignment.Center))
             if (recording != null) Text("● %02d:%02d".format(seconds / 60, seconds % 60), color = Color.Red, modifier = Modifier.align(Alignment.TopCenter).padding(12.dp))
+            // Mode Seimbang tidak bisa dijeda karena data gyro harus sejalan dengan video
+            if (video && recording != null && mode != -6) Box(Modifier.align(Alignment.TopCenter).padding(top = 44.dp)) {
+                Pill(if (paused) "Lanjutkan" else "Jeda", paused) {
+                    if (paused) recording?.resume() else recording?.pause()
+                    paused = !paused
+                }
+            }
             if (!video) Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 70.dp).size(40.dp)
                 .glass(CircleShape).clickable(enabled = idle) { effects = !effects }, Alignment.Center) {
                 Text("✦", color = if (filter > 0) Gold else Color.White, fontSize = 18.sp)
@@ -342,7 +369,14 @@ fun CameraScreen(activity: ComponentActivity) {
             ZoomControl(zoom, minZoom, maxZoom, Modifier.align(Alignment.BottomCenter)) { controller.setZoomRatio(it) }
         }
         AnimatedVisibility(effects && !video, enter = Motion.panelIn, exit = Motion.panelOut) {
-            FilterStrip(filter) { filter = it }
+            Column {
+                FilterStrip(filter) { filter = it }
+                if (filter > 0) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Kekuatan ${(strength * 100).toInt()}%", color = Gold, fontSize = 12.sp)
+                    Slider(strength, { strength = it; prefs.edit().putFloat("strength", it).apply() },
+                        valueRange = .1f..1f, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
         }
         AnimatedVisibility(more || mode == -1 || mark, enter = Motion.panelIn, exit = Motion.panelOut) {
             Column {
@@ -415,6 +449,8 @@ fun CameraScreen(activity: ComponentActivity) {
         onReset = {
             filter = 0; mark = false; markText = "Shot on GlassCam"; markPos = 0; grid = 1
             cross = false; mirror = true; timer = 0; haptic = true
+            strength = 1f; prefs.edit().putFloat("strength", 1f).apply()
+            mute = false; prefs.edit().putBoolean("mute", false).apply()
             prefs.edit().putBoolean("haptic", true).apply()
         },
         onClose = { settings = false })

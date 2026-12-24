@@ -117,6 +117,12 @@ fun SettingsPanel(haptic: Boolean, onHaptic: () -> Unit, onReset: () -> Unit, on
                 }
             }
         }
+        var about by remember { mutableStateOf(false) }
+        Pill("Tentang & privasi", about) { about = !about }
+        if (about) {
+            val name = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            Text("GlassCam $name\n\nAplikasi ini tidak meminta izin internet. Foto dan video disimpan di HP kamu.", color = Color.White)
+        }
         Pill("Info komponen HP", info) { info = !info }
         androidx.compose.animation.AnimatedVisibility(info) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -1,5 +1,26 @@
 # Perubahan
 
+## 8.4
+- Rekam video tanpa suara
+- Cari foto di galeri berdasarkan tanggal
+- Duplikat foto
+- Tentang & privasi
+
+## 8.3
+- Tombol volume untuk memotret dan merekam
+- Layar tetap menyala saat merekam dan selang waktu
+- Cek penyimpanan sebelum memotret/merekam
+- Filter/watermark tidak lagi menghapus info foto, dan penyimpanannya lebih aman
+
+## 8.2
+- Flash layar untuk selfie
+- Jeda dan lanjutkan rekaman video
+- Pengatur kekuatan filter foto
+
+## 8.1
+- Galeri: urutan terbaru di atas/bawah, info file, slideshow
+- Baru Dihapus: pulihkan semua dan hapus semua
+
 ## 8.0
 - Watermark foto tidak lagi memproses preview
 - Meminta resolusi foto lebih tinggi dan menampilkan ukuran hasil

@@ -33,6 +33,14 @@ fun applyEffects(activity: ComponentActivity, uri: Uri, filter: Int, watermark: 
             val orientation = cr.openInputStream(uri)!!.use {
                 ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
             }
+            // Simpan info foto (tanggal, kamera, pencahayaan) karena hilang saat ditulis ulang
+            val tags = listOf(ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,
+                ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME,
+                ExifInterface.TAG_ISO_SPEED_RATINGS, ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FLASH, ExifInterface.TAG_WHITE_BALANCE)
+            val saved = cr.openInputStream(uri)!!.use { input ->
+                val exif = ExifInterface(input)
+                tags.mapNotNull { tag -> exif.getAttribute(tag)?.let { tag to it } }
+            }
             val source = cr.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }
             val m = Matrix()
             when (orientation) {
@@ -76,9 +84,20 @@ fun applyEffects(activity: ComponentActivity, uri: Uri, filter: Int, watermark: 
                         floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
                 })
             }
+            // Kekuatan filter: campurkan kembali foto asli di atas hasil filter
+            val strength = activity.getSharedPreferences("glasscam", 0).getFloat("strength", 1f)
+            if (filter != 0 && strength < 1f) canvas.drawBitmap(upright, 0f, 0f, Paint().apply { alpha = ((1f - strength) * 255).toInt() })
             if (watermark) drawWatermark(canvas, out.width.toFloat(), out.height.toFloat(), text, phoneName(activity),
                 activity.getSharedPreferences("glasscam", 0).getInt("style", 0), position)
-            cr.openOutputStream(uri, "wt")!!.use { out.compress(Bitmap.CompressFormat.JPEG, 100, it) }
+            // Tulis ke file sementara dulu; foto asli baru ditimpa kalau hasilnya lengkap
+            val temp = java.io.File.createTempFile("efek", ".jpg", activity.cacheDir)
+            try {
+                temp.outputStream().use { check(out.compress(Bitmap.CompressFormat.JPEG, 100, it)) }
+                runCatching {
+                    ExifInterface(temp.path).apply { saved.forEach { setAttribute(it.first, it.second) }; saveAttributes() }
+                }
+                cr.openOutputStream(uri, "wt")!!.use { output -> temp.inputStream().use { it.copyTo(output) } }
+            } finally { temp.delete() }
         }.isSuccess
         ContextCompat.getMainExecutor(activity).execute { done(ok) }
     }
