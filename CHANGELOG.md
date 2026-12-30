@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0-beta
+Persiapan rilis APK.
+- Laporan crash lokal: bila aplikasi berhenti karena galat, saat dibuka lagi muncul dialog dengan laporan (versi, perangkat, versi Android, jejak galat) yang bisa dibagikan atau dihapus. Tidak ada yang dikirim otomatis; aplikasi tidak punya izin internet.
+- Versi aplikasi ditampilkan di dialog Performa, untuk disertakan dalam laporan bug.
+- `scripts/release-check.py`: pemeriksaan pra-rilis (versi selaras di semua berkas, tag cocok dengan versi, tidak ada berkas rahasia terlacak, manifest, modul dan wrapper Gradle, cakupan aturan R8). Dijalankan CI dan alur rilis.
+- Alur rilis gagal dengan pesan jelas bila secret keystore belum diatur.
+- `docs/RELEASE.md`: daftar periksa rilis, termasuk hal yang hanya bisa diuji pada build rilis (R8) dan cara membaca laporan crash dengan `mapping.txt`.
+
 ## 0.16.0-beta
 Tahap pengujian dan perbaikan bug. Perbaikan:
 - **Memisah layer bentuk atau teks menghasilkan proyek yang tidak bisa dibuka lagi.** Potongan kedua mendapat titik masuk bukan nol padahal layer tanpa media wajib bertitik masuk nol, sehingga berkas yang disimpan ditolak validator saat dibuka. Kini titik masuknya tetap nol. Layer video dan audio tidak berubah.

@@ -132,3 +132,8 @@ Keputusan: minSdk 26, target 35, GLES 3.0, MediaCodec/MediaMuxer (tanpa FFmpeg d
 
 ## Pengujian (Tahap 16)
 Lihat `docs/TESTING.md`. Ringkasnya: tes unit JVM untuk semua logika murni (termasuk uji acak dan uji regresi), tes efek pada GPU software (`tools/gltest`), dan daftar uji manual untuk semua yang bergantung pada Android. Prinsip yang dipakai: setiap operasi yang mengubah dokumen harus menjaga invarian "dokumen sah dan bisa disimpan lalu dibaca kembali", karena dokumen yang tidak sah berarti proyek yang tidak bisa dibuka lagi. Masukan numerik dari gestur diperlakukan tidak tepercaya: pengubah dokumen mengabaikan NaN dan tak hingga alih-alih menuliskannya.
+
+## Rilis (Tahap 17)
+- Build rilis: minify + shrink resources (R8) dengan aturan serialisasi di `app/proguard-rules.pro`; penandatanganan dari `keystore.properties` atau variabel lingkungan (lihat `docs/RELEASE.md`).
+- `scripts/release-check.py` memeriksa konsistensi sebelum membangun; dijalankan di CI dan alur rilis.
+- Laporan crash: `CrashHandler` (app) menyimpan satu laporan terakhir di `filesDir/crash` lewat `CrashStore`/`CrashReport` (core, murni, dites) lalu meneruskan ke penangan bawaan Android; `CrashDialog` menawarkan berbagi saat aplikasi dibuka lagi. Jejak dari build rilis tersamar oleh R8; simpan `mapping.txt` tiap rilis.

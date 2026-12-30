@@ -1,5 +1,5 @@
 # VEXMOTION
-Editor motion graphics Android (Kotlin, Jetpack Compose, OpenGL ES, MediaCodec). Status: beta (0.16). Lihat CHANGELOG.md.
+Editor motion graphics Android (Kotlin, Jetpack Compose, OpenGL ES, MediaCodec). Status: beta (0.17). Lihat CHANGELOG.md.
 
 ## Build cepat
 1. Android Studio (Ladybug atau lebih baru), JDK 17. File > Open folder ini, tunggu sync, jalankan `app`.

@@ -209,6 +209,9 @@ fun PerformanceDialog(useProxy: Boolean, showPerf: Boolean, onUseProxy: (Boolean
                     }
                     Switch(checked = showPerf, onCheckedChange = onShowPerf)
                 }
+                val context = LocalContext.current
+                val version = remember { appVersionLabel(context) }
+                Text("VEXMOTION $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
