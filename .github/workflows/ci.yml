@@ -10,7 +10,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Pemeriksaan rilis (versi selaras, tanpa rahasia, manifest, aturan R8)
         run: python3 scripts/release-check.py
-      - run: bash ./gradlew lintDebug testDebugUnitTest assembleDebug
+      - run: bash ./gradlew lintDebug testDebugUnitTest assembleDebug --continue
       - name: Unggah APK debug (bisa langsung diunduh dan dipasang)
         uses: actions/upload-artifact@v4
         with:

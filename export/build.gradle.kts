@@ -13,6 +13,9 @@ dependencies {
     implementation(project(":media"))
     implementation(project(":core"))
     implementation(project(":animation"))
+    implementation(project(":vector"))
+    implementation(project(":text"))
+    implementation(project(":effects"))
 
     testImplementation(libs.junit)
 }
