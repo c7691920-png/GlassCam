@@ -29,7 +29,7 @@ jobs:
           VEX_KEYSTORE_PASSWORD: ${{ secrets.VEX_KEYSTORE_PASSWORD }}
           VEX_KEY_ALIAS: ${{ secrets.VEX_KEY_ALIAS }}
           VEX_KEY_PASSWORD: ${{ secrets.VEX_KEY_PASSWORD }}
-        run: ./gradlew testDebugUnitTest assembleRelease bundleRelease
+        run: bash ./gradlew testDebugUnitTest assembleRelease bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: vexmotion-release
