@@ -6,6 +6,7 @@ plugins {
 android { namespace = "com.vexmotion.renderer" }
 
 dependencies {
+    testImplementation(libs.junit)
     implementation(project(":effects"))
     implementation(project(":animation"))
     implementation(project(":vector"))

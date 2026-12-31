@@ -18,7 +18,6 @@ import com.vexmotion.project.MediaRef
 import com.vexmotion.project.ProjectDoc
 import com.vexmotion.project.ProjectRepository
 import com.vexmotion.timeline.History
-import android.net.Uri
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
