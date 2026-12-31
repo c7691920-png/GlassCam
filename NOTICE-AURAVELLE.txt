@@ -1,0 +1,2 @@
+Auravelle 2.50.0 is a modified version of Photon Camera (hinnka), Apache License 2.0, see LICENSE.
+Changes: name, version, application id, colors, shutter ring, top-bar wordmark, payments, VIP badges and donation entry removed.
